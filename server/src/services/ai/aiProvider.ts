@@ -200,6 +200,88 @@ function cleanCaptionText(text: string): string {
     .trim();
 }
 
+type VideoGenre = 'podcast' | 'tutorial' | 'debate' | 'storytelling' | 'general';
+
+function detectVideoType(transcript: TranscriptSegment[]): { genre: VideoGenre; label: string } {
+  if (transcript.length === 0) {
+    return { genre: 'general', label: 'General Long-Form Video' };
+  }
+
+  // Sample evenly across the whole video so intro/outro bias doesn't skew detection
+  const sampleCount = Math.min(80, transcript.length);
+  const step = Math.max(1, Math.floor(transcript.length / sampleCount));
+  const sampled: string[] = [];
+  for (let i = 0; i < transcript.length && sampled.length < sampleCount; i += step) {
+    sampled.push(transcript[i].text);
+  }
+  const combined = sampled.join(' ').toLowerCase();
+  const questionMarks = (combined.match(/\?/g) || []).length;
+
+  const scores: Record<VideoGenre, number> = {
+    podcast:
+      questionMarks * 2 +
+      ['podcast', 'episode', 'guest', 'tell me', 'what do you think', 'how did you', 'ask you', 'you said', 'welcome back', '>>']
+        .filter((k) => combined.includes(k)).length * 4,
+    tutorial:
+      ['how to', 'step ', 'tutorial', 'install', 'setup', 'configure', 'example', 'let me show', 'click', 'command', 'guide']
+        .filter((k) => combined.includes(k)).length * 4,
+    debate:
+      ['unpopular', 'wrong', 'truth', 'controversial', 'disagree', 'agree', 'problem with', 'myth', 'overrated', 'underrated', 'reality']
+        .filter((k) => combined.includes(k)).length * 4,
+    storytelling:
+      ['when i', 'one day', 'suddenly', 'happened', 'journey', 'remember when', 'years ago', 'finally', 'story']
+        .filter((k) => combined.includes(k)).length * 4,
+    general: 2,
+  };
+
+  const best = (Object.entries(scores) as Array<[VideoGenre, number]>).sort((a, b) => b[1] - a[1])[0];
+  const genre = best[1] >= 6 ? best[0] : 'general';
+
+  const labels: Record<VideoGenre, string> = {
+    podcast: 'Podcast / Interview (Q&A)',
+    tutorial: 'Tutorial / Educational',
+    debate: 'Commentary / Debate / Hot Takes',
+    storytelling: 'Storytelling / Vlog / Narrative',
+    general: 'General Long-Form Video',
+  };
+
+  return { genre, label: labels[genre] };
+}
+
+function computeTargetClipCount(videoDuration: number): number {
+  const safeDur = Math.max(60, videoDuration || 60);
+  // ~4 clips for <5m, 5-6 clips for 5-15m, up to 8 clips for 25m+
+  return Math.min(8, Math.max(4, Math.floor(safeDur / 180) + 3));
+}
+
+function buildFullVideoTranscriptForLLM(transcript: TranscriptSegment[], maxChars = 28000): string {
+  const formatted = transcript.map((s) => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s] ${s.text}`);
+  const full = formatted.join('\n');
+  if (full.length <= maxChars) return full;
+
+  // Divide into 6 equal timeline chapters so the LLM sees beginning, middle, and end
+  const bucketCount = 6;
+  const bucketSize = Math.ceil(formatted.length / bucketCount);
+  const perBucketBudget = Math.floor(maxChars / bucketCount);
+  const chunks: string[] = [];
+
+  for (let b = 0; b < bucketCount; b++) {
+    const startIdx = b * bucketSize;
+    if (startIdx >= transcript.length) break;
+    const endIdx = Math.min(transcript.length, startIdx + bucketSize);
+    const chapterStart = transcript[startIdx].start.toFixed(0);
+    const chapterEnd = transcript[endIdx - 1].end.toFixed(0);
+    let block = `--- [Chapter ${b + 1}: ${chapterStart}s - ${chapterEnd}s] ---\n`;
+    for (let i = startIdx; i < endIdx; i++) {
+      if (block.length + formatted[i].length + 1 > perBucketBudget) break;
+      block += formatted[i] + '\n';
+    }
+    chunks.push(block);
+  }
+
+  return chunks.join('\n');
+}
+
 function heuristicLogicalClips(
   transcript: TranscriptSegment[],
   silenceBoundaries: number[],
@@ -208,6 +290,9 @@ function heuristicLogicalClips(
   targetDuration: number
 ): LogicalClipSuggestion[] {
   const safeDuration = Math.max(15, videoDuration || 45);
+  const maxClips = computeTargetClipCount(safeDuration);
+  const minGap = Math.max(20, Math.min(90, Math.floor(safeDuration / (maxClips * 2.5))));
+  const { genre, label: genreLabel } = detectVideoType(transcript);
   const suggestions: LogicalClipSuggestion[] = [];
 
   if (transcript.length > 0) {
@@ -225,6 +310,11 @@ function heuristicLogicalClips(
       'why', 'how', 'secret', 'mistake', 'never', 'always', 'truth', 'stop', 'start',
       'best', 'worst', 'imagine', 'actually', 'nobody', 'everyone', 'story', 'reason',
       'remember', 'changed', 'first', 'one person', 'what if', 'believe', 'problem',
+      'money', 'controversial', 'unpopular', 'reality', 'biggest', 'failed', 'future',
+    ];
+    const podcastQuestionTriggers = [
+      'what do you', 'why do', 'how did', 'tell me', 'do you think', 'what is your',
+      "what's your", 'how do you', 'would you', 'have you ever', '>>',
     ];
     const reactionTriggers = ['[applause]', '[cheering]', '[laughter]', '!'];
     const platforms: PlatformTarget[] = ['youtube_shorts', 'instagram_reels', 'tiktok', 'facebook_reels'];
@@ -248,39 +338,56 @@ function heuristicLogicalClips(
         if (dur >= Math.max(10, targetDuration * 0.7) && (endsSentence || dur >= targetDuration)) {
           const rawText = group.map((g) => g.text).join(' ');
           const cleanText = cleanCaptionText(rawText);
-          if (cleanText.split(/\s+/).length < 12) continue;
+          if (cleanText.split(/\s+/).length < 14) continue;
 
           const firstLine = cleanCaptionText(group[0].text).toLowerCase();
           const fullLower = rawText.toLowerCase();
 
-          let score = 68;
-          const reasons: string[] = [];
+          let score = 64;
+          const reasons: string[] = [`Video type: ${genreLabel}`];
 
-          // 1. Hook strength in first 3 seconds
+          // 1. Format-aware opener scoring (must start right at the hook/question, not 10s before it)
+          const hasQuestionOpener =
+            firstLine.includes('?') || podcastQuestionTriggers.some((q) => firstLine.includes(q));
+          if (genre === 'podcast' && hasQuestionOpener && group.length >= 3) {
+            score += 15;
+            reasons.push('Starts with a podcast question / hot-topic setup followed by full answer');
+          } else if (genre === 'tutorial' && /(how to|step|mistake|fix|secret|first)/i.test(firstLine)) {
+            score += 12;
+            reasons.push('Opens with clear problem/solution promise');
+          } else if (genre === 'debate' && /(wrong|truth|unpopular|nobody|actually|never|stop)/i.test(firstLine)) {
+            score += 12;
+            reasons.push('Opens with strong opinion / hot take');
+          } else if (genre === 'storytelling' && /(when i|remember|happened|suddenly|story|changed)/i.test(firstLine)) {
+            score += 12;
+            reasons.push('Opens on narrative hook / turning point');
+          }
+
+          // 2. General hook strength in first 3 seconds
           const hookHits = hookTriggers.filter((kw) => firstLine.includes(kw)).length;
           if (hookHits > 0 || firstLine.includes('?')) {
-            score += Math.min(14, hookHits * 5 + (firstLine.includes('?') ? 6 : 0));
+            score += Math.min(12, hookHits * 4 + (firstLine.includes('?') ? 5 : 0));
             reasons.push('Strong curiosity/hook opener in first 3s');
           }
 
-          // 2. Audience energy / reaction signals
+          // 3. Audience energy / reaction signals
           const reactionHits = reactionTriggers.filter((r) => fullLower.includes(r)).length;
           if (reactionHits > 0) {
             score += Math.min(10, reactionHits * 4);
             reasons.push('High audience energy / reaction moment');
           }
 
-          // 3. Body engagement & storytelling density
+          // 4. Body engagement & hot-topic density
           const bodyHits = hookTriggers.filter((kw) => fullLower.includes(kw)).length;
           score += Math.min(8, bodyHits * 2);
 
-          // 4. Clean sentence start & end (no mid-thought cuts)
+          // 5. Clean sentence start & end (no mid-thought cuts)
           if (startsClean && endsSentence) {
             score += 6;
             reasons.push('Complete narrative arc snapped to sentence boundaries');
           }
 
-          // 5. Duration fit bonus
+          // 6. Duration fit bonus
           const durDiff = Math.abs(dur - targetDuration);
           if (durDiff <= targetDuration * 0.2) {
             score += 4;
@@ -298,20 +405,48 @@ function heuristicLogicalClips(
       }
     }
 
-    // Sort by highest viral/engagement score and pick top 5 non-overlapping clips
-    candidates.sort((a, b) => b.score - a.score);
-    const chosen: typeof candidates = [];
-    for (const cand of candidates) {
-      const overlaps = chosen.some(
-        (c) => Math.min(c.end, cand.end) - Math.max(c.start, cand.start) > 4
+    const isSpacedFromChosen = (
+      cand: (typeof candidates)[number],
+      chosenList: typeof candidates,
+      gapSec: number
+    ) =>
+      chosenList.every(
+        (c) => cand.end + gapSec <= c.start || cand.start >= c.end + gapSec
       );
-      if (!overlaps) {
-        chosen.push(cand);
-        if (chosen.length >= 5) break;
+
+    const chosen: typeof candidates = [];
+
+    // Pass 1: Chapter-bucket diversity across the entire video timeline
+    const bucketDur = safeDuration / maxClips;
+    for (let b = 0; b < maxClips; b++) {
+      const bStart = b * bucketDur;
+      const bEnd = (b + 1) * bucketDur;
+      const bucketCandidates = candidates
+        .filter((cand) => {
+          const mid = (cand.start + cand.end) / 2;
+          return mid >= bStart && mid < bEnd && isSpacedFromChosen(cand, chosen, minGap);
+        })
+        .sort((a, bCand) => bCand.score - a.score);
+
+      if (bucketCandidates.length > 0) {
+        chosen.push(bucketCandidates[0]);
       }
     }
 
-    // Sort chosen clips chronologically or keep score order (keep score order so best is #1)
+    // Pass 2: Fill any remaining slots with highest-scoring well-spaced clips
+    if (chosen.length < maxClips) {
+      const sorted = [...candidates].sort((a, b) => b.score - a.score);
+      for (const cand of sorted) {
+        if (chosen.length >= maxClips) break;
+        if (isSpacedFromChosen(cand, chosen, minGap)) {
+          chosen.push(cand);
+        }
+      }
+    }
+
+    // Order by highest viral/engagement score so #1 is the strongest clip
+    chosen.sort((a, b) => b.score - a.score);
+
     chosen.forEach((cand, idx) => {
       const rawText = cand.group.map((g) => g.text).join(' ');
       const cleanText = cleanCaptionText(rawText);
@@ -329,44 +464,45 @@ function heuristicLogicalClips(
           cand.reasons.join(' • ') ||
           'Complete self-contained narrative arc aligned to natural speech pauses.',
         suggestedPlatform: platforms[idx % platforms.length],
-        category: idx % 2 === 0 ? 'Storytelling & Hooks' : 'High-Retention Insights',
+        category: genre === 'podcast' ? 'Podcast Highlight' : idx % 2 === 0 ? 'Storytelling & Hooks' : 'High-Retention Insights',
         engagementScore: cand.score,
         transcriptExcerpt: cleanText,
       });
     });
   }
 
-  // Fallback if transcript was empty: use silence + scene boundaries
+  // Fallback if transcript was empty: spread segments evenly across the full video using silence + scene boundaries
   if (suggestions.length === 0) {
     const boundaries = Array.from(
       new Set([0, ...silenceBoundaries, ...sceneBoundaries, safeDuration])
     ).sort((a, b) => a - b);
 
-    let cursor = 0;
-    let idx = 0;
-    while (cursor < safeDuration - 8 && suggestions.length < 4) {
-      const idealEnd = Math.min(safeDuration, cursor + targetDuration);
+    const fallbackCount = Math.min(5, maxClips);
+    const step = safeDuration / fallbackCount;
+    for (let idx = 0; idx < fallbackCount; idx++) {
+      const anchor = idx * step;
+      const startSnap =
+        boundaries.find((b) => b >= anchor && b <= anchor + Math.max(10, step * 0.35)) ?? anchor;
+      const idealEnd = Math.min(safeDuration, startSnap + targetDuration);
       const snappedEnd =
-        boundaries.find((b) => b >= cursor + targetDuration * 0.7 && b <= cursor + targetDuration * 1.25) ||
+        boundaries.find((b) => b >= startSnap + targetDuration * 0.7 && b <= startSnap + targetDuration * 1.25) ||
         idealEnd;
-      const dur = Number((snappedEnd - cursor).toFixed(2));
+      const dur = Number((snappedEnd - startSnap).toFixed(2));
       if (dur >= 8) {
         suggestions.push({
-          startTime: Number(cursor.toFixed(2)),
+          startTime: Number(startSnap.toFixed(2)),
           endTime: Number(snappedEnd.toFixed(2)),
           duration: dur,
-          title: `Logical Segment ${idx + 1} (${Math.round(cursor)}s–${Math.round(snappedEnd)}s)`,
+          title: `Logical Segment ${idx + 1} (${Math.round(startSnap)}s–${Math.round(snappedEnd)}s)`,
           description: 'Self-contained segment aligned to detected audio pause and visual scene transition.',
           hook: 'Wait until you see what happens in this part...',
-          reason: 'Aligned to natural audio silence and scene-change boundaries detected via FFmpeg.',
+          reason: 'Spread across video chapters and aligned to FFmpeg silence/scene boundaries.',
           suggestedPlatform: idx % 2 === 0 ? 'youtube_shorts' : 'instagram_reels',
           category: 'Highlights',
           engagementScore: 78 - idx * 3,
           transcriptExcerpt: '',
         });
       }
-      cursor = snappedEnd;
-      idx++;
     }
   }
 
@@ -384,17 +520,35 @@ export async function generateLogicalClips(params: {
   storyStitch?: boolean;
 }): Promise<{ clips: LogicalClipSuggestion[]; usedProvider: string }> {
   const active = resolveProvider(params.provider);
+  const { genre, label: genreLabel } = detectVideoType(params.transcript);
+  const targetClipCount = computeTargetClipCount(params.videoDuration);
+  const minGap = Math.max(20, Math.min(90, Math.floor(params.videoDuration / (targetClipCount * 2.5))));
 
   if (active !== 'local' && params.transcript.length > 0) {
     try {
-      const formattedTranscript = params.transcript
-        .map((s) => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s] ${s.text}`)
-        .join('\n');
+      const sampledTranscript = buildFullVideoTranscriptForLLM(params.transcript);
 
-      const systemPrompt = `You are an expert short-form video editor. Analyze the timestamped transcript and select 3 to 5 LOGICAL, SELF-CONTAINED clips.
+      const genreGuidance: Record<VideoGenre, string> = {
+        podcast:
+          'This is a PODCAST / INTERVIEW. Start each clip right at a compelling host question or hot-topic setup and include the guest’s complete, punchy answer/payoff so viewers stay to watch the full clip.',
+        tutorial:
+          'This is a TUTORIAL / EDUCATIONAL video. Start each clip with a clear problem, mistake, or bold promise, then deliver the complete actionable steps.',
+        debate:
+          'This is a COMMENTARY / DEBATE video. Start each clip with a bold or controversial claim, then include the supporting reasoning and mic-drop conclusion.',
+        storytelling:
+          'This is a STORYTELLING / NARRATIVE video. Start each clip at a high-curiosity turning point and include the climax and takeaway.',
+        general:
+          'Start each clip with a strong curiosity hook or high-energy moment and end on a complete, satisfying thought.',
+      };
+
+      const systemPrompt = `You are an expert viral short-form video editor.
+Step 1: Confirm the video format/genre (detected: ${genreLabel}) and identify the most viral, hot-topic, high-retention moments across the ENTIRE video.
+Step 2: Select ${Math.max(3, targetClipCount - 1)} to ${targetClipCount} LOGICAL, SELF-CONTAINED clips.
+
 CRITICAL RULES:
+- ${genreGuidance[genre]}
+- SPREAD CLIPS ACROSS THE FULL TIMELINE: Pick clips from different chapters/parts of the video (beginning, middle, late-middle, end). NEVER pick back-to-back or adjacent clips from the same section—keep at least ~${minGap}s between clips.
 - Never pick random timestamps or cut mid-sentence.
-- Each clip must have a clear beginning (hook/setup), middle (core insight/story), and natural ending (conclusion/punchline).
 - Target clip duration is around ${params.targetDuration} seconds (allow +/- 25% to finish a complete thought).
 - Language: ${params.language === 'hi' ? 'Hindi / Hinglish' : 'English'}.
 - Return JSON: { "clips": [ { "startTime": number, "endTime": number, "title": string, "description": string, "hook": string, "reason": string, "suggestedPlatform": "youtube_shorts"|"instagram_reels"|"tiktok"|"facebook_reels", "category": string, "engagementScore": number } ] }`;
@@ -402,7 +556,7 @@ CRITICAL RULES:
       const rawJson = await callJsonLLM(
         active,
         systemPrompt,
-        `Video duration: ${params.videoDuration.toFixed(1)}s\nSilence pauses at (sec): ${params.silenceBoundaries.slice(0, 30).join(', ')}\n\nTranscript:\n${formattedTranscript.slice(0, 12000)}`
+        `Video duration: ${params.videoDuration.toFixed(1)}s\nDetected format: ${genreLabel}\nSilence pauses at (sec): ${params.silenceBoundaries.slice(0, 40).join(', ')}\n\nTranscript (sampled across all chapters):\n${sampledTranscript}`
       );
 
       const parsed = JSON.parse(rawJson) as { clips?: Array<Partial<LogicalClipSuggestion>> };
