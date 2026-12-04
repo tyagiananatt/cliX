@@ -33,9 +33,14 @@ export const ClipGeneratorPage: React.FC = () => {
 
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
+  const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const isJobRunning = Boolean(
+    activeJob && (activeJob.status === 'queued' || activeJob.status === 'processing')
+  );
 
   const loadProject = async (id: string) => {
     try {
@@ -57,9 +62,10 @@ export const ClipGeneratorPage: React.FC = () => {
 
   useEffect(() => {
     if (!activeJob || activeJob.status === 'completed' || activeJob.status === 'failed') return;
+    const jobId = activeJob._id;
     const timer = setInterval(async () => {
       try {
-        const res = await apiFetch<{ job: Job }>(`/jobs/${activeJob._id}`);
+        const res = await apiFetch<{ job: Job }>(`/jobs/${jobId}`);
         setActiveJob(res.job);
         if (res.job.status === 'completed') {
           clearInterval(timer);
@@ -68,12 +74,13 @@ export const ClipGeneratorPage: React.FC = () => {
           clearInterval(timer);
           setError(res.job.error || 'Processing failed');
         }
-      } catch {
+      } catch (err) {
         clearInterval(timer);
+        setError((err as Error).message || 'Lost connection while checking job status.');
       }
     }, 1200);
     return () => clearInterval(timer);
-  }, [activeJob]);
+  }, [activeJob?._id, activeJob?.status]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -167,16 +174,21 @@ export const ClipGeneratorPage: React.FC = () => {
   };
 
   const handleReanalyze = async () => {
-    if (!project) return;
+    if (!project || isReanalyzing || isJobRunning) return;
     setError('');
+    setNotice('');
+    setIsReanalyzing(true);
     try {
       const res = await apiFetch<{ job: Job }>(`/projects/${project._id}/analyze`, {
         method: 'POST',
         body: JSON.stringify({ aiProvider, language, targetDuration, storyStitch }),
       });
       setActiveJob(res.job);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setIsReanalyzing(false);
     }
   };
 
@@ -394,10 +406,15 @@ export const ClipGeneratorPage: React.FC = () => {
                 <h3 className="font-semibold text-sm text-white truncate">{project.title}</h3>
                 <button
                   onClick={handleReanalyze}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-medium text-white flex items-center gap-1.5 shrink-0"
+                  disabled={isReanalyzing || isJobRunning}
+                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-medium text-white flex items-center gap-1.5 shrink-0 transition"
                 >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  Re-analyze
+                  {isReanalyzing || isJobRunning ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Wand2 className="w-3.5 h-3.5" />
+                  )}
+                  {isReanalyzing || isJobRunning ? 'Re-analyzing...' : 'Re-analyze'}
                 </button>
               </div>
               {project.videoUrl && (

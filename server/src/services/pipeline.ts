@@ -54,23 +54,43 @@ export function initVideoPipelineWorkers(): void {
       throw new Error('Source video not found');
     }
 
-    await updateProgress(35, 'Probing video metadata...');
-    const info = await probeVideo(project.videoPath);
+    const hasCachedAnalysis =
+      project.duration > 0 &&
+      Array.isArray(project.silenceBoundaries) &&
+      Array.isArray(project.sceneBoundaries) &&
+      (project.silenceBoundaries.length > 0 || project.sceneBoundaries.length > 0 || project.transcript.length > 0);
 
-    await updateProgress(48, 'Extracting audio & detecting natural pauses...');
-    const audioPath = path.join(env.uploadsDir, `${project._id}.wav`);
-    const extracted = await extractAudio(project.videoPath, audioPath);
-    const silenceBoundaries = await detectSilenceBoundaries(project.videoPath);
-    const sceneBoundaries = await detectSceneBoundaries(project.videoPath);
-
-    const thumbName = `thumb-${project._id}.jpg`;
-    const thumbPath = path.join(env.uploadsDir, thumbName);
+    let info = {
+      duration: project.duration,
+      width: project.width,
+      height: project.height,
+      hasAudio: Boolean(project.audioPath),
+    };
+    let extracted: string | null = project.audioPath || null;
+    let silenceBoundaries = project.silenceBoundaries || [];
+    let sceneBoundaries = project.sceneBoundaries || [];
     let thumbnailUrl = project.thumbnailUrl;
-    try {
-      await generateThumbnail(project.videoPath, thumbPath, Math.min(2, info.duration / 3));
-      thumbnailUrl = `/uploads/${thumbName}`;
-    } catch {
-      // ignore thumbnail failure
+
+    if (!hasCachedAnalysis) {
+      await updateProgress(35, 'Probing video metadata...');
+      info = await probeVideo(project.videoPath);
+
+      await updateProgress(48, 'Extracting audio & detecting natural pauses...');
+      const audioPath = path.join(env.uploadsDir, `${project._id}.wav`);
+      extracted = await extractAudio(project.videoPath, audioPath);
+      silenceBoundaries = await detectSilenceBoundaries(project.videoPath);
+      sceneBoundaries = await detectSceneBoundaries(project.videoPath);
+
+      const thumbName = `thumb-${project._id}.jpg`;
+      const thumbPath = path.join(env.uploadsDir, thumbName);
+      try {
+        await generateThumbnail(project.videoPath, thumbPath, Math.min(2, info.duration / 3));
+        thumbnailUrl = `/uploads/${thumbName}`;
+      } catch {
+        // ignore thumbnail failure
+      }
+    } else {
+      await updateProgress(55, 'Reusing cached audio & pause analysis...');
     }
 
     let segments = ytTranscript.length > 0 ? ytTranscript : project.transcript;
