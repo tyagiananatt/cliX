@@ -36,25 +36,51 @@ export interface GeneratedMetadata {
   cta: string;
 }
 
-function resolveProvider(requested: AiProvider): 'gemini' | 'openai' | 'claude' | 'local' {
-  if (requested === 'gemini' && env.geminiApiKey) return 'gemini';
-  if (requested === 'openai' && env.openaiApiKey) return 'openai';
-  if (requested === 'claude' && env.anthropicApiKey) return 'claude';
-  if (requested === 'auto') {
-    if (env.geminiApiKey) return 'gemini';
-    if (env.openaiApiKey) return 'openai';
-    if (env.anthropicApiKey) return 'claude';
-  }
-  return 'local';
+type LLMProviderKind = 'gemini' | 'groq' | 'openai' | 'claude';
+
+interface ProviderAttempt {
+  provider: LLMProviderKind;
+  apiKey: string;
+  label: string;
 }
 
-async function callJsonLLM(
-  provider: 'gemini' | 'openai' | 'claude',
+function getProviderAttempts(requested: AiProvider): ProviderAttempt[] {
+  const orderMap: Record<AiProvider, LLMProviderKind[]> = {
+    gemini: ['gemini', 'groq', 'openai', 'claude'],
+    openai: ['openai', 'gemini', 'groq', 'claude'],
+    claude: ['claude', 'gemini', 'groq', 'openai'],
+    auto: ['gemini', 'groq', 'openai', 'claude'],
+  };
+
+  const keysByProvider: Record<LLMProviderKind, string[]> = {
+    gemini: env.geminiApiKeys,
+    groq: env.groqApiKeys,
+    openai: env.openaiApiKeys,
+    claude: env.anthropicApiKeys,
+  };
+
+  const attempts: ProviderAttempt[] = [];
+  for (const provider of orderMap[requested] || orderMap.auto) {
+    const keys = keysByProvider[provider] || [];
+    keys.forEach((apiKey, idx) => {
+      attempts.push({
+        provider,
+        apiKey,
+        label: `${provider}#${idx + 1}`,
+      });
+    });
+  }
+  return attempts;
+}
+
+async function callProviderWithKey(
+  provider: LLMProviderKind,
+  apiKey: string,
   systemPrompt: string,
   userPrompt: string
 ): Promise<string> {
   if (provider === 'gemini') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.geminiApiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`;
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -67,11 +93,41 @@ async function callJsonLLM(
         },
       }),
     });
-    if (!res.ok) throw new Error(`Gemini API error: ${res.status}`);
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 180)}`);
+    }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+  }
+
+  if (provider === 'groq') {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'openai/gpt-oss-120b',
+        response_format: { type: 'json_object' },
+        temperature: 0.4,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Groq API ${res.status}: ${errText.slice(0, 180)}`);
+    }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    return data.choices?.[0]?.message?.content || '{}';
   }
 
   if (provider === 'openai') {
@@ -79,7 +135,7 @@ async function callJsonLLM(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.openaiApiKey}`,
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
         model: 'gpt-4o-mini',
@@ -91,7 +147,10 @@ async function callJsonLLM(
         ],
       }),
     });
-    if (!res.ok) throw new Error(`OpenAI API error: ${res.status}`);
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`OpenAI API ${res.status}: ${errText.slice(0, 180)}`);
+    }
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
     };
@@ -103,7 +162,7 @@ async function callJsonLLM(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-api-key': env.anthropicApiKey,
+      'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
@@ -113,11 +172,47 @@ async function callJsonLLM(
       messages: [{ role: 'user', content: `${userPrompt}\n\nRespond ONLY with valid JSON.` }],
     }),
   });
-  if (!res.ok) throw new Error(`Anthropic API error: ${res.status}`);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Anthropic API ${res.status}: ${errText.slice(0, 180)}`);
+  }
   const data = (await res.json()) as {
     content?: Array<{ text?: string }>;
   };
   return data.content?.[0]?.text || '{}';
+}
+
+async function callJsonLLMWithFallback(
+  requested: AiProvider,
+  systemPrompt: string,
+  userPrompt: string
+): Promise<{ rawJson: string; usedProvider: string }> {
+  const attempts = getProviderAttempts(requested);
+  if (attempts.length === 0) {
+    throw new Error(
+      'No AI API keys configured. Add GEMINI_API_KEY or GROQ_API_KEY in .env.'
+    );
+  }
+
+  const errors: string[] = [];
+  for (const attempt of attempts) {
+    try {
+      const rawJson = await callProviderWithKey(
+        attempt.provider,
+        attempt.apiKey,
+        systemPrompt,
+        userPrompt
+      );
+      JSON.parse(rawJson);
+      return { rawJson, usedProvider: attempt.label };
+    } catch (err) {
+      const msg = (err as Error).message || 'Unknown error';
+      console.warn(`[AI] ${attempt.label} failed, trying next key/provider:`, msg);
+      errors.push(`${attempt.label}: ${msg}`);
+    }
+  }
+
+  throw new Error(`All AI API keys failed — ${errors.join(' | ')}`);
 }
 
 /**
@@ -572,37 +667,40 @@ export async function generateLogicalClips(params: {
   storyStitch?: boolean;
   excludeRanges?: Array<{ startTime: number; endTime: number }>;
 }): Promise<{ clips: LogicalClipSuggestion[]; usedProvider: string }> {
-  const active = resolveProvider(params.provider);
+  if (params.transcript.length === 0) {
+    throw new Error(
+      'No transcript available for AI clip analysis. Ensure the video has captions or enable Faster-Whisper / OpenAI Whisper.'
+    );
+  }
+
   const { genre, label: genreLabel } = detectVideoType(params.transcript);
   const targetClipCount = computeTargetClipCount(params.videoDuration);
   const minGap = Math.max(20, Math.min(90, Math.floor(params.videoDuration / (targetClipCount * 2.5))));
   const excludeRanges = params.excludeRanges || [];
 
-  if (active !== 'local' && params.transcript.length > 0) {
-    try {
-      const sampledTranscript = buildFullVideoTranscriptForLLM(params.transcript);
+  const sampledTranscript = buildFullVideoTranscriptForLLM(params.transcript);
 
-      const genreGuidance: Record<VideoGenre, string> = {
-        podcast:
-          'This is a PODCAST / INTERVIEW. Start each clip right at a compelling host question or hot-topic setup and include the guest’s complete, punchy answer/payoff so viewers stay to watch the full clip.',
-        tutorial:
-          'This is a TUTORIAL / EDUCATIONAL video. Start each clip with a clear problem, mistake, or bold promise, then deliver the complete actionable steps.',
-        debate:
-          'This is a COMMENTARY / DEBATE video. Start each clip with a bold or controversial claim, then include the supporting reasoning and mic-drop conclusion.',
-        storytelling:
-          'This is a STORYTELLING / NARRATIVE video. Start each clip at a high-curiosity turning point and include the climax and takeaway.',
-        general:
-          'Start each clip with a strong curiosity hook or high-energy moment and end on a complete, satisfying thought.',
-      };
+  const genreGuidance: Record<VideoGenre, string> = {
+    podcast:
+      'This is a PODCAST / INTERVIEW. Start each clip right at a compelling host question or hot-topic setup and include the guest’s complete, punchy answer/payoff so viewers stay to watch the full clip.',
+    tutorial:
+      'This is a TUTORIAL / EDUCATIONAL video. Start each clip with a clear problem, mistake, or bold promise, then deliver the complete actionable steps.',
+    debate:
+      'This is a COMMENTARY / DEBATE video. Start each clip with a bold or controversial claim, then include the supporting reasoning and mic-drop conclusion.',
+    storytelling:
+      'This is a STORYTELLING / NARRATIVE video. Start each clip at a high-curiosity turning point and include the climax and takeaway.',
+    general:
+      'Start each clip with a strong curiosity hook or high-energy moment and end on a complete, satisfying thought.',
+  };
 
-      const excludeNote =
-        excludeRanges.length > 0
-          ? `\n- RE-ANALYZE MODE: Avoid these previously selected time ranges and pick fresh, distinct moments instead: ${excludeRanges
-              .map((r) => `[${r.startTime.toFixed(0)}s-${r.endTime.toFixed(0)}s]`)
-              .join(', ')}.`
-          : '';
+  const excludeNote =
+    excludeRanges.length > 0
+      ? `\n- RE-ANALYZE MODE: Avoid these previously selected time ranges and pick fresh, distinct moments instead: ${excludeRanges
+          .map((r) => `[${r.startTime.toFixed(0)}s-${r.endTime.toFixed(0)}s]`)
+          .join(', ')}.`
+      : '';
 
-      const systemPrompt = `You are an expert viral short-form video editor.
+  const systemPrompt = `You are an expert viral short-form video editor.
 Step 1: Confirm the video format/genre (detected: ${genreLabel}) and identify the most viral, hot-topic, high-retention moments across the ENTIRE video.
 Step 2: Select ${Math.max(3, targetClipCount - 1)} to ${targetClipCount} LOGICAL, SELF-CONTAINED clips.
 
@@ -614,115 +712,52 @@ CRITICAL RULES:
 - Language: ${params.language === 'hi' ? 'Hindi / Hinglish' : 'English'}.
 - Return JSON: { "clips": [ { "startTime": number, "endTime": number, "title": string, "description": string, "hook": string, "reason": string, "suggestedPlatform": "youtube_shorts"|"instagram_reels"|"tiktok"|"facebook_reels", "category": string, "engagementScore": number } ] }`;
 
-      const rawJson = await callJsonLLM(
-        active,
-        systemPrompt,
-        `Video duration: ${params.videoDuration.toFixed(1)}s\nDetected format: ${genreLabel}\nSilence pauses at (sec): ${params.silenceBoundaries.slice(0, 40).join(', ')}\n\nTranscript (sampled across all chapters):\n${sampledTranscript}`
-      );
-
-      const parsed = JSON.parse(rawJson) as { clips?: Array<Partial<LogicalClipSuggestion>> };
-      if (Array.isArray(parsed.clips) && parsed.clips.length > 0) {
-        const snapped: LogicalClipSuggestion[] = [];
-        for (let idx = 0; idx < parsed.clips.length; idx++) {
-          const c = parsed.clips[idx];
-          const bound = snapToLogicalBoundaries(
-            Number(c.startTime || 0),
-            Number(c.endTime || params.targetDuration),
-            params.transcript,
-            params.silenceBoundaries,
-            params.videoDuration
-          );
-          const tooClose = snapped.some(
-            (existing) => !(bound.endTime + minGap <= existing.startTime || bound.startTime >= existing.endTime + minGap)
-          );
-          if (tooClose) continue;
-
-          snapped.push({
-            startTime: bound.startTime,
-            endTime: bound.endTime,
-            duration: Number((bound.endTime - bound.startTime).toFixed(2)),
-            title: c.title || `AI Logical Clip #${snapped.length + 1}`,
-            description: c.description || bound.excerpt.slice(0, 140),
-            hook: c.hook || 'Watch this key insight...',
-            reason: c.reason || 'Complete self-contained thought identified by AI.',
-            suggestedPlatform: c.suggestedPlatform || 'youtube_shorts',
-            category: c.category || 'Creator Insights',
-            engagementScore: Math.min(98, Math.max(60, Number(c.engagementScore || 84))),
-            transcriptExcerpt: bound.excerpt,
-          });
-        }
-        if (snapped.length >= 2) {
-          return { clips: snapped, usedProvider: active };
-        }
-      }
-    } catch (err) {
-      console.warn(`[AI] ${active} failed, falling back to heuristic logical clipper:`, (err as Error).message);
-    }
-  }
-
-  const clips = heuristicLogicalClips(
-    params.transcript,
-    params.silenceBoundaries,
-    params.sceneBoundaries,
-    params.videoDuration,
-    params.targetDuration,
-    excludeRanges
+  const { rawJson, usedProvider } = await callJsonLLMWithFallback(
+    params.provider,
+    systemPrompt,
+    `Video duration: ${params.videoDuration.toFixed(1)}s\nDetected format: ${genreLabel}\nSilence pauses at (sec): ${params.silenceBoundaries.slice(0, 40).join(', ')}\n\nTranscript (sampled across all chapters):\n${sampledTranscript}`
   );
 
-  // If Story Stitch mode is enabled and transcript has enough segments, assemble a non-linear Hook + Body + Payoff clip
-  if (params.storyStitch && params.transcript.length >= 6) {
-    const segs = params.transcript;
-    const hookSeg =
-      segs.find((s) => /\?|why|how|secret|never|what if|one person/i.test(s.text)) || segs[0];
-    const midIdx = Math.floor(segs.length * 0.45);
-    const bodyStart = segs[midIdx];
-    const bodyEnd = segs[Math.min(segs.length - 2, midIdx + 2)];
-    const payoffSeg = segs[segs.length - 2] || segs[segs.length - 1];
-
-    const stitchedSegments = [
-      {
-        startTime: hookSeg.start,
-        endTime: hookSeg.end,
-        role: 'hook' as const,
-        text: cleanCaptionText(hookSeg.text),
-      },
-      {
-        startTime: bodyStart.start,
-        endTime: bodyEnd.end,
-        role: 'body' as const,
-        text: cleanCaptionText(segs.slice(midIdx, midIdx + 3).map((s) => s.text).join(' ')),
-      },
-      {
-        startTime: payoffSeg.start,
-        endTime: payoffSeg.end,
-        role: 'payoff' as const,
-        text: cleanCaptionText(payoffSeg.text),
-      },
-    ];
-
-    const totalStitchedDur = Number(
-      stitchedSegments.reduce((acc, s) => acc + Math.max(1, s.endTime - s.startTime), 0).toFixed(2)
-    );
-
-    clips.unshift({
-      startTime: stitchedSegments[0].startTime,
-      endTime: stitchedSegments[stitchedSegments.length - 1].endTime,
-      duration: totalStitchedDur,
-      title: `Story Stitch: ${stitchedSegments[0].text.split(' ').slice(0, 6).join(' ')}`,
-      description: stitchedSegments.map((s) => `[${s.role.toUpperCase()}] ${s.text}`).join(' → '),
-      hook: stitchedSegments[0].text.slice(0, 95),
-      reason:
-        'Non-linear AI Story Stitch: combines the strongest Hook, Core Explanation, and Payoff from different timestamps into one cohesive short.',
-      suggestedPlatform: 'youtube_shorts',
-      category: 'Story Stitch (Non-Linear)',
-      engagementScore: 95,
-      transcriptExcerpt: stitchedSegments.map((s) => s.text).join(' '),
-      isStitched: true,
-      segments: stitchedSegments,
-    });
+  const parsed = JSON.parse(rawJson) as { clips?: Array<Partial<LogicalClipSuggestion>> };
+  if (!Array.isArray(parsed.clips) || parsed.clips.length === 0) {
+    throw new Error(`AI provider (${usedProvider}) returned no valid clips.`);
   }
 
-  return { clips, usedProvider: 'local-logical-analyzer' };
+  const allSnapped: LogicalClipSuggestion[] = parsed.clips.map((c, idx) => {
+    const bound = snapToLogicalBoundaries(
+      Number(c.startTime || 0),
+      Number(c.endTime || params.targetDuration),
+      params.transcript,
+      params.silenceBoundaries,
+      params.videoDuration
+    );
+    return {
+      startTime: bound.startTime,
+      endTime: bound.endTime,
+      duration: Number((bound.endTime - bound.startTime).toFixed(2)),
+      title: c.title || `AI Logical Clip #${idx + 1}`,
+      description: c.description || bound.excerpt.slice(0, 140),
+      hook: c.hook || 'Watch this key insight...',
+      reason: c.reason || 'Complete self-contained thought identified by AI.',
+      suggestedPlatform: c.suggestedPlatform || 'youtube_shorts',
+      category: c.category || 'Creator Insights',
+      engagementScore: Math.min(98, Math.max(60, Number(c.engagementScore || 84))),
+      transcriptExcerpt: bound.excerpt,
+    };
+  });
+
+  const spaced: LogicalClipSuggestion[] = [];
+  for (const clip of allSnapped) {
+    const tooClose = spaced.some(
+      (existing) => !(clip.endTime + minGap <= existing.startTime || clip.startTime >= existing.endTime + minGap)
+    );
+    if (!tooClose) spaced.push(clip);
+  }
+
+  return {
+    clips: spaced.length >= 2 ? spaced : allSnapped,
+    usedProvider,
+  };
 }
 
 export async function generateScriptAndStoryboard(params: {
@@ -731,36 +766,36 @@ export async function generateScriptAndStoryboard(params: {
   durationSec: number;
   language: 'en' | 'hi';
 }): Promise<{ script: string; scenes: StoryboardScene[]; usedProvider: string }> {
-  const active = resolveProvider(params.provider);
-
-  if (active !== 'local') {
-    try {
-      const systemPrompt = `You are a short-video scriptwriter and storyboard director.
+  try {
+    const systemPrompt = `You are a short-video scriptwriter and storyboard director.
 Create a ${params.durationSec}-second vertical short video script and 4-6 scene storyboard.
 Return JSON: { "script": string, "scenes": [ { "order": number, "duration": number, "narration": string, "visualPrompt": string, "captionText": string, "bgColor": "#hex" } ] }`;
 
-      const raw = await callJsonLLM(active, systemPrompt, `User prompt: ${params.prompt}\nLanguage: ${params.language}`);
-      const parsed = JSON.parse(raw) as {
-        script?: string;
-        scenes?: Array<Partial<StoryboardScene>>;
-      };
+    const { rawJson: raw, usedProvider } = await callJsonLLMWithFallback(
+      params.provider,
+      systemPrompt,
+      `User prompt: ${params.prompt}\nLanguage: ${params.language}`
+    );
+    const parsed = JSON.parse(raw) as {
+      script?: string;
+      scenes?: Array<Partial<StoryboardScene>>;
+    };
 
-      if (Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
-        const scenes: StoryboardScene[] = parsed.scenes.map((s, idx) => ({
-          id: `scene-${idx + 1}`,
-          order: idx + 1,
-          duration: Number(s.duration || Math.max(4, Math.round(params.durationSec / parsed.scenes!.length))),
-          narration: s.narration || '',
-          visualPrompt: s.visualPrompt || '',
-          captionText: s.captionText || s.narration || '',
-          mediaType: 'color',
-          bgColor: s.bgColor || ['#18122B', '#0F172A', '#1E1B4B', '#31102F'][idx % 4],
-        }));
-        return { script: parsed.script || scenes.map((s) => s.narration).join(' '), scenes, usedProvider: active };
-      }
-    } catch (err) {
-      console.warn('[AI] Storyboard generation fallback:', (err as Error).message);
+    if (Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
+      const scenes: StoryboardScene[] = parsed.scenes.map((s, idx) => ({
+        id: `scene-${idx + 1}`,
+        order: idx + 1,
+        duration: Number(s.duration || Math.max(4, Math.round(params.durationSec / parsed.scenes!.length))),
+        narration: s.narration || '',
+        visualPrompt: s.visualPrompt || '',
+        captionText: s.captionText || s.narration || '',
+        mediaType: 'color',
+        bgColor: s.bgColor || ['#18122B', '#0F172A', '#1E1B4B', '#31102F'][idx % 4],
+      }));
+      return { script: parsed.script || scenes.map((s) => s.narration).join(' '), scenes, usedProvider };
     }
+  } catch (err) {
+    console.warn('[AI] Storyboard generation fallback:', (err as Error).message);
   }
 
   // Deterministic smart template fallback
@@ -822,36 +857,32 @@ export async function generateClipMetadata(params: {
   transcriptExcerpt: string;
   platform: PlatformTarget;
 }): Promise<{ metadata: GeneratedMetadata; usedProvider: string }> {
-  const active = resolveProvider(params.provider);
-
-  if (active !== 'local') {
-    try {
-      const systemPrompt = `Generate platform-optimized short video metadata for ${params.platform}.
+  try {
+    const systemPrompt = `Generate platform-optimized short video metadata for ${params.platform}.
 Do NOT promise or guarantee virality. Focus on clarity, curiosity, and relevance.
 Return JSON: { "title": string, "description": string, "hashtags": string[], "keywords": string[], "hook": string, "cta": string }`;
 
-      const raw = await callJsonLLM(
-        active,
-        systemPrompt,
-        `Clip title: ${params.title}\nTranscript: ${params.transcriptExcerpt}`
-      );
-      const parsed = JSON.parse(raw) as Partial<GeneratedMetadata>;
-      if (parsed.title) {
-        return {
-          metadata: {
-            title: parsed.title,
-            description: parsed.description || '',
-            hashtags: parsed.hashtags || ['#shorts', '#creators', '#clipforge'],
-            keywords: parsed.keywords || ['short video', 'creator tips'],
-            hook: parsed.hook || 'Here is the key takeaway...',
-            cta: parsed.cta || 'Follow for more breakdowns like this.',
-          },
-          usedProvider: active,
-        };
-      }
-    } catch {
-      // fall through to local
+    const { rawJson: raw, usedProvider } = await callJsonLLMWithFallback(
+      params.provider,
+      systemPrompt,
+      `Clip title: ${params.title}\nTranscript: ${params.transcriptExcerpt}`
+    );
+    const parsed = JSON.parse(raw) as Partial<GeneratedMetadata>;
+    if (parsed.title) {
+      return {
+        metadata: {
+          title: parsed.title,
+          description: parsed.description || '',
+          hashtags: parsed.hashtags || ['#shorts', '#creators', '#clipforge'],
+          keywords: parsed.keywords || ['short video', 'creator tips'],
+          hook: parsed.hook || 'Here is the key takeaway...',
+          cta: parsed.cta || 'Follow for more breakdowns like this.',
+        },
+        usedProvider,
+      };
     }
+  } catch {
+    // fall through to local
   }
 
   return {
