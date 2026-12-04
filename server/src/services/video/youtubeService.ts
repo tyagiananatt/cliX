@@ -5,7 +5,8 @@ import ffmpegStatic from 'ffmpeg-static';
 import { env } from '../../config/env.js';
 import type { TranscriptSegment, TranscriptWord } from '../../types/models.js';
 
-const FFMPEG_DIR = path.dirname((ffmpegStatic as unknown as string) || 'ffmpeg');
+const FFMPEG_BIN = (ffmpegStatic as unknown as string) || '';
+const FFMPEG_DIR = FFMPEG_BIN ? path.dirname(FFMPEG_BIN) : '';
 
 function runPython(args: string[]): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -122,13 +123,26 @@ print(json.dumps(out, ensure_ascii=False))
   }
 }
 
+function buildYtDlpBaseArgs(): string[] {
+  return [
+    '-m',
+    'yt_dlp',
+    '--no-update',
+    '--no-playlist',
+    '--js-runtimes',
+    `node:${process.execPath}`,
+    '--remote-components',
+    'ejs:github',
+  ];
+}
+
 export async function downloadYouTubeVideo(
   url: string,
   outPath: string
 ): Promise<{ title: string; filePath: string }> {
   let title = 'YouTube Video';
   try {
-    const meta = await runPython(['-m', 'yt_dlp', '--get-title', '--no-playlist', url]);
+    const meta = await runPython([...buildYtDlpBaseArgs(), '--get-title', url]);
     if (meta.stdout.trim()) {
       title = meta.stdout.trim().split('\n')[0];
     }
@@ -136,12 +150,9 @@ export async function downloadYouTubeVideo(
     // ignore title lookup error
   }
 
-  await runPython([
-    '-m',
-    'yt_dlp',
-    '--no-playlist',
-    '--ffmpeg-location',
-    FFMPEG_DIR,
+  const downloadArgs = [
+    ...buildYtDlpBaseArgs(),
+    ...(FFMPEG_BIN && fs.existsSync(FFMPEG_BIN) ? ['--ffmpeg-location', FFMPEG_DIR] : []),
     '-f',
     'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[ext=mp4]/best',
     '--merge-output-format',
@@ -149,7 +160,26 @@ export async function downloadYouTubeVideo(
     '-o',
     outPath,
     url,
-  ]);
+  ];
+
+  try {
+    await runPython(downloadArgs);
+  } catch (err) {
+    // Fallback to alternative YouTube player clients if default client hits SABR/403 restrictions
+    if (fs.existsSync(outPath)) {
+      fs.unlinkSync(outPath);
+    }
+    try {
+      await runPython([
+        ...downloadArgs.slice(0, -1),
+        '--extractor-args',
+        'youtube:player_client=tv,android,mweb',
+        url,
+      ]);
+    } catch {
+      throw err;
+    }
+  }
 
   if (!fs.existsSync(outPath)) {
     throw new Error('yt-dlp did not produce an output MP4 file.');
