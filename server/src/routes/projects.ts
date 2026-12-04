@@ -284,7 +284,7 @@ router.post('/:id/analyze', async (req: AuthRequest, res, next) => {
       project._id,
       'transcribe_and_clip',
       `Analyzing logical moments (${targetDuration || 30}s target)...`,
-      { targetDuration: targetDuration || 30, storyStitch: Boolean(storyStitch) }
+      { targetDuration: targetDuration || 30, storyStitch: Boolean(storyStitch), reanalyze: true }
     );
     res.json({ job });
   } catch (err) {

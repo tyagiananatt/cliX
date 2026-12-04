@@ -70,6 +70,10 @@ export const ClipGeneratorPage: React.FC = () => {
         if (res.job.status === 'completed') {
           clearInterval(timer);
           await loadProject(res.job.projectId);
+          const count = Number((res.job.result as { clipCount?: number } | undefined)?.clipCount || 0);
+          if (count > 0) {
+            setNotice(`Ready! Generated ${count} logical clips across the video.`);
+          }
         } else if (res.job.status === 'failed') {
           clearInterval(timer);
           setError(res.job.error || 'Processing failed');
@@ -176,7 +180,7 @@ export const ClipGeneratorPage: React.FC = () => {
   const handleReanalyze = async () => {
     if (!project || isReanalyzing || isJobRunning) return;
     setError('');
-    setNotice('');
+    setNotice('Finding fresh, non-overlapping reels across the full video...');
     setIsReanalyzing(true);
     try {
       const res = await apiFetch<{ job: Job }>(`/projects/${project._id}/analyze`, {

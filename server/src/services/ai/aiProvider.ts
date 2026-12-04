@@ -282,16 +282,54 @@ function buildFullVideoTranscriptForLLM(transcript: TranscriptSegment[], maxChar
   return chunks.join('\n');
 }
 
+function hasSilenceNear(time: number, silenceBoundaries: number[], toleranceSec = 1.6): boolean {
+  return silenceBoundaries.some((b) => Math.abs(b - time) <= toleranceSec);
+}
+
+function isHangingEnding(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (/[,;:\-–—]$/.test(trimmed)) return true;
+  const lastWord = trimmed.toLowerCase().replace(/[^a-z']/g, ' ').trim().split(/\s+/).pop() || '';
+  const hangingWords = new Set([
+    'and', 'but', 'or', 'so', 'because', 'that', 'which', 'who', 'the', 'a', 'an',
+    'to', 'of', 'in', 'on', 'for', 'with', 'if', 'when', 'while', 'as', 'at', 'from',
+    'is', 'are', 'was', 'were', 'be', 'have', 'has', 'had', 'will', 'would', 'can', 'could',
+  ]);
+  return hangingWords.has(lastWord);
+}
+
+function isCompleteEnding(seg: TranscriptSegment, silenceBoundaries: number[]): boolean {
+  const txt = seg.text.trim();
+  if (/[.!?।]$/.test(txt)) return true;
+  return hasSilenceNear(seg.end, silenceBoundaries, 1.5) && !isHangingEnding(txt);
+}
+
+function overlapsExcluded(
+  start: number,
+  end: number,
+  excludeRanges: Array<{ startTime: number; endTime: number }>
+): boolean {
+  return excludeRanges.some((ex) => {
+    const overlap = Math.min(end, ex.endTime) - Math.max(start, ex.startTime);
+    const minLen = Math.max(1, Math.min(end - start, ex.endTime - ex.startTime));
+    return overlap > 8 || overlap / minLen > 0.35;
+  });
+}
+
 function heuristicLogicalClips(
   transcript: TranscriptSegment[],
   silenceBoundaries: number[],
   sceneBoundaries: number[],
   videoDuration: number,
-  targetDuration: number
+  targetDuration: number,
+  excludeRanges: Array<{ startTime: number; endTime: number }> = []
 ): LogicalClipSuggestion[] {
   const safeDuration = Math.max(15, videoDuration || 45);
   const maxClips = computeTargetClipCount(safeDuration);
   const minGap = Math.max(20, Math.min(90, Math.floor(safeDuration / (maxClips * 2.5))));
+  const minDur = Math.max(12, targetDuration * 0.65);
+  const maxDur = Math.min(90, Math.max(targetDuration * 1.75, targetDuration + 20));
   const { genre, label: genreLabel } = detectVideoType(transcript);
   const suggestions: LogicalClipSuggestion[] = [];
 
@@ -320,9 +358,12 @@ function heuristicLogicalClips(
     const platforms: PlatformTarget[] = ['youtube_shorts', 'instagram_reels', 'tiktok', 'facebook_reels'];
 
     for (let i = 0; i < transcript.length; i++) {
-      // Prefer starting on a fresh sentence if possible
       const prevText = i > 0 ? transcript[i - 1].text.trim() : '.';
-      const startsClean = i === 0 || /[.!?।]$/.test(prevText);
+      const curStart = transcript[i].start;
+      const startsOnSentence = i === 0 || /[.!?।]$/.test(prevText);
+      const startsOnPause = i === 0 || hasSilenceNear(curStart, silenceBoundaries, 1.5);
+      const startsOnMidClause = /^(and|but|so|because|which|or)\b/i.test(transcript[i].text.trim());
+      const startsClean = (startsOnSentence || startsOnPause) && !startsOnMidClause;
       if (!startsClean && i % 2 !== 0) continue;
 
       const group: TranscriptSegment[] = [];
@@ -332,10 +373,15 @@ function heuristicLogicalClips(
         const end = group[group.length - 1].end;
         const dur = end - start;
 
-        if (dur > targetDuration * 1.45) break;
+        if (dur > maxDur) break;
 
-        const endsSentence = /[.!?।]$/.test(transcript[j].text.trim());
-        if (dur >= Math.max(10, targetDuration * 0.7) && (endsSentence || dur >= targetDuration)) {
+        const completeEnd = isCompleteEnding(transcript[j], silenceBoundaries);
+        const hanging = isHangingEnding(transcript[j].text);
+        const canFinish =
+          dur >= minDur &&
+          (completeEnd || (dur >= targetDuration * 1.35 && !hanging));
+
+        if (canFinish) {
           const rawText = group.map((g) => g.text).join(' ');
           const cleanText = cleanCaptionText(rawText);
           if (cleanText.split(/\s+/).length < 14) continue;
@@ -381,16 +427,22 @@ function heuristicLogicalClips(
           const bodyHits = hookTriggers.filter((kw) => fullLower.includes(kw)).length;
           score += Math.min(8, bodyHits * 2);
 
-          // 5. Clean sentence start & end (no mid-thought cuts)
-          if (startsClean && endsSentence) {
-            score += 6;
-            reasons.push('Complete narrative arc snapped to sentence boundaries');
+          // 5. Clean sentence/pause start & complete thought end
+          if (startsClean && completeEnd) {
+            score += 8;
+            reasons.push('Complete self-contained thought snapped to natural pause');
+          } else if (hanging) {
+            score -= 10;
           }
 
           // 6. Duration fit bonus
           const durDiff = Math.abs(dur - targetDuration);
-          if (durDiff <= targetDuration * 0.2) {
+          if (durDiff <= targetDuration * 0.25) {
             score += 4;
+          }
+
+          if (overlapsExcluded(start, end, excludeRanges)) {
+            score -= 40;
           }
 
           candidates.push({
@@ -398,7 +450,7 @@ function heuristicLogicalClips(
             start,
             end,
             dur,
-            score: Math.min(98, score),
+            score: Math.max(30, Math.min(98, score)),
             reasons,
           });
         }
@@ -518,11 +570,13 @@ export async function generateLogicalClips(params: {
   targetDuration: number;
   language: 'en' | 'hi';
   storyStitch?: boolean;
+  excludeRanges?: Array<{ startTime: number; endTime: number }>;
 }): Promise<{ clips: LogicalClipSuggestion[]; usedProvider: string }> {
   const active = resolveProvider(params.provider);
   const { genre, label: genreLabel } = detectVideoType(params.transcript);
   const targetClipCount = computeTargetClipCount(params.videoDuration);
   const minGap = Math.max(20, Math.min(90, Math.floor(params.videoDuration / (targetClipCount * 2.5))));
+  const excludeRanges = params.excludeRanges || [];
 
   if (active !== 'local' && params.transcript.length > 0) {
     try {
@@ -541,15 +595,22 @@ export async function generateLogicalClips(params: {
           'Start each clip with a strong curiosity hook or high-energy moment and end on a complete, satisfying thought.',
       };
 
+      const excludeNote =
+        excludeRanges.length > 0
+          ? `\n- RE-ANALYZE MODE: Avoid these previously selected time ranges and pick fresh, distinct moments instead: ${excludeRanges
+              .map((r) => `[${r.startTime.toFixed(0)}s-${r.endTime.toFixed(0)}s]`)
+              .join(', ')}.`
+          : '';
+
       const systemPrompt = `You are an expert viral short-form video editor.
 Step 1: Confirm the video format/genre (detected: ${genreLabel}) and identify the most viral, hot-topic, high-retention moments across the ENTIRE video.
 Step 2: Select ${Math.max(3, targetClipCount - 1)} to ${targetClipCount} LOGICAL, SELF-CONTAINED clips.
 
 CRITICAL RULES:
 - ${genreGuidance[genre]}
-- SPREAD CLIPS ACROSS THE FULL TIMELINE: Pick clips from different chapters/parts of the video (beginning, middle, late-middle, end). NEVER pick back-to-back or adjacent clips from the same section—keep at least ~${minGap}s between clips.
-- Never pick random timestamps or cut mid-sentence.
-- Target clip duration is around ${params.targetDuration} seconds (allow +/- 25% to finish a complete thought).
+- SPREAD CLIPS ACROSS THE FULL TIMELINE: Pick clips from different chapters/parts of the video (beginning, middle, late-middle, end). NEVER pick back-to-back or adjacent clips from the same section—keep at least ~${minGap}s between clips.${excludeNote}
+- Never pick random timestamps or cut mid-sentence. Extend the end time if needed so the speaker finishes their complete thought.
+- Target clip duration is around ${params.targetDuration} seconds (allow ${Math.round(params.targetDuration * 0.65)}s to ${Math.round(params.targetDuration * 1.75)}s to finish a complete thought).
 - Language: ${params.language === 'hi' ? 'Hindi / Hinglish' : 'English'}.
 - Return JSON: { "clips": [ { "startTime": number, "endTime": number, "title": string, "description": string, "hook": string, "reason": string, "suggestedPlatform": "youtube_shorts"|"instagram_reels"|"tiktok"|"facebook_reels", "category": string, "engagementScore": number } ] }`;
 
@@ -561,7 +622,9 @@ CRITICAL RULES:
 
       const parsed = JSON.parse(rawJson) as { clips?: Array<Partial<LogicalClipSuggestion>> };
       if (Array.isArray(parsed.clips) && parsed.clips.length > 0) {
-        const snapped = parsed.clips.map((c, idx) => {
+        const snapped: LogicalClipSuggestion[] = [];
+        for (let idx = 0; idx < parsed.clips.length; idx++) {
+          const c = parsed.clips[idx];
           const bound = snapToLogicalBoundaries(
             Number(c.startTime || 0),
             Number(c.endTime || params.targetDuration),
@@ -569,11 +632,16 @@ CRITICAL RULES:
             params.silenceBoundaries,
             params.videoDuration
           );
-          return {
+          const tooClose = snapped.some(
+            (existing) => !(bound.endTime + minGap <= existing.startTime || bound.startTime >= existing.endTime + minGap)
+          );
+          if (tooClose) continue;
+
+          snapped.push({
             startTime: bound.startTime,
             endTime: bound.endTime,
             duration: Number((bound.endTime - bound.startTime).toFixed(2)),
-            title: c.title || `AI Logical Clip #${idx + 1}`,
+            title: c.title || `AI Logical Clip #${snapped.length + 1}`,
             description: c.description || bound.excerpt.slice(0, 140),
             hook: c.hook || 'Watch this key insight...',
             reason: c.reason || 'Complete self-contained thought identified by AI.',
@@ -581,9 +649,11 @@ CRITICAL RULES:
             category: c.category || 'Creator Insights',
             engagementScore: Math.min(98, Math.max(60, Number(c.engagementScore || 84))),
             transcriptExcerpt: bound.excerpt,
-          };
-        });
-        return { clips: snapped, usedProvider: active };
+          });
+        }
+        if (snapped.length >= 2) {
+          return { clips: snapped, usedProvider: active };
+        }
       }
     } catch (err) {
       console.warn(`[AI] ${active} failed, falling back to heuristic logical clipper:`, (err as Error).message);
@@ -595,7 +665,8 @@ CRITICAL RULES:
     params.silenceBoundaries,
     params.sceneBoundaries,
     params.videoDuration,
-    params.targetDuration
+    params.targetDuration,
+    excludeRanges
   );
 
   // If Story Stitch mode is enabled and transcript has enough segments, assemble a non-linear Hook + Body + Payoff clip

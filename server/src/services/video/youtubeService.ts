@@ -78,22 +78,37 @@ print(json.dumps(out, ensure_ascii=False))
     const raw = JSON.parse(stdout) as Array<{ text: string; start: number; duration: number }>;
     if (!Array.isArray(raw) || raw.length === 0) return [];
 
-    // Group short YouTube caption lines into natural sentence-like segments (~5-8s each)
+    // Group short YouTube caption lines into natural pause/sentence segments
     const segments: TranscriptSegment[] = [];
     let bufText: string[] = [];
     let bufStart = raw[0].start;
     let bufEnd = raw[0].start + raw[0].duration;
 
-    for (const item of raw) {
+    for (let i = 0; i < raw.length; i++) {
+      const item = raw[i];
       const clean = item.text.replace(/\s+/g, ' ').trim();
       if (!clean) continue;
+
+      const gapFromPrev = bufText.length > 0 ? item.start - bufEnd : 0;
+      if (bufText.length > 0 && gapFromPrev >= 0.55 && bufEnd - bufStart >= 2.0) {
+        const joined = bufText.join(' ');
+        segments.push({
+          id: `seg-${segments.length + 1}`,
+          start: Number(bufStart.toFixed(2)),
+          end: Number(bufEnd.toFixed(2)),
+          text: joined,
+          words: buildWordsForSegment(joined, bufStart, bufEnd),
+        });
+        bufText = [];
+      }
+
       if (bufText.length === 0) bufStart = item.start;
       bufText.push(clean);
       bufEnd = item.start + item.duration;
 
       const joined = bufText.join(' ');
       const endsSentence = /[.!?।]$/.test(clean);
-      if ((endsSentence && bufEnd - bufStart >= 2.5) || bufEnd - bufStart >= 7.5) {
+      if ((endsSentence && bufEnd - bufStart >= 2.5) || bufEnd - bufStart >= 9.0) {
         segments.push({
           id: `seg-${segments.length + 1}`,
           start: Number(bufStart.toFixed(2)),

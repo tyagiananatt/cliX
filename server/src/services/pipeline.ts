@@ -110,6 +110,15 @@ export function initVideoPipelineWorkers(): void {
     await updateProgress(80, 'AI analyzing narrative arcs for logical clips...');
     const targetDuration = Number(job.payload?.targetDuration || 30);
     const storyStitch = Boolean(job.payload?.storyStitch);
+    const isReanalyze = Boolean(job.payload?.reanalyze);
+    const previousSuggested = isReanalyze
+      ? await dbStore.clips.findAll({ projectId: project._id, status: 'suggested' })
+      : [];
+    const excludeRanges = previousSuggested.map((c) => ({
+      startTime: c.startTime,
+      endTime: c.endTime,
+    }));
+
     const { clips: suggested, usedProvider } = await generateLogicalClips({
       provider: project.aiProvider || 'gemini',
       transcript: segments,
@@ -119,6 +128,7 @@ export function initVideoPipelineWorkers(): void {
       targetDuration,
       language: project.language || 'en',
       storyStitch,
+      excludeRanges,
     });
 
     await dbStore.projects.updateById(project._id, {
