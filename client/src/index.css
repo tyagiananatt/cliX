@@ -799,21 +799,37 @@
   color: #FF4126 !important;
 }
 
-/* Keep white text inside dark/red buttons, active nav, badges, and video overlays */
+/* Keep white text inside ALL dark/red/gradient buttons, active nav, badges, and video overlays */
 .clix-studio [class*="bg-black"],
 .clix-studio [class*="bg-black"] *,
 .clix-studio [class*="hover:bg-black"]:hover,
 .clix-studio [class*="hover:bg-black"]:hover *,
 .clix-studio [class*="bg-[#FF4126]"],
 .clix-studio [class*="bg-[#FF4126]"] *,
+.clix-studio [class*="bg-zinc-800"],
+.clix-studio [class*="bg-zinc-800"] *,
+.clix-studio [class*="bg-zinc-900"],
+.clix-studio [class*="bg-zinc-900"] *,
+.clix-studio [class*="bg-[#1c1c2a]"],
+.clix-studio [class*="bg-[#1c1c2a]"] *,
 .clix-studio .bg-red-600,
 .clix-studio .bg-red-600 *,
 .clix-studio .bg-violet-600,
 .clix-studio .bg-violet-600 *,
 .clix-studio .bg-indigo-600,
 .clix-studio .bg-indigo-600 *,
+.clix-studio .bg-pink-600,
+.clix-studio .bg-pink-600 *,
+.clix-studio .bg-emerald-600,
+.clix-studio .bg-emerald-600 *,
+.clix-studio .bg-cyan-600,
+.clix-studio .bg-cyan-600 *,
+.clix-studio [class*="bg-gradient-to-r"],
+.clix-studio [class*="bg-gradient-to-r"] *,
 .clix-studio [class*="from-violet-600"],
 .clix-studio [class*="from-violet-600"] *,
+.clix-studio [class*="from-pink-600"],
+.clix-studio [class*="from-pink-600"] *,
 .clix-studio .dashboard-heading button,
 .clix-studio .dashboard-heading button *,
 .clix-studio .continue-content button,
@@ -835,20 +851,38 @@
   border-color: #FF4126 !important;
 }
 
-/* Primary violet/indigo buttons -> solid black, hover vermilion red */
+/* Primary & gradient buttons -> solid black, hover vermilion red */
 .clix-studio .bg-violet-600,
 .clix-studio .bg-indigo-600,
-.clix-studio [class*="from-violet-600"] {
+.clix-studio .bg-pink-600,
+.clix-studio .bg-emerald-600,
+.clix-studio .bg-cyan-600,
+.clix-studio [class*="bg-zinc-800"],
+.clix-studio [class*="bg-zinc-900"],
+.clix-studio [class*="bg-[#1c1c2a]"],
+.clix-studio [class*="bg-gradient-to-r"],
+.clix-studio [class*="from-violet-600"],
+.clix-studio [class*="from-pink-600"] {
   background: #000000 !important;
   background-image: none !important;
   border: 2px solid #000000 !important;
+  color: #ffffff !important;
   font-weight: 700 !important;
 }
 .clix-studio .bg-violet-600:hover,
 .clix-studio .bg-indigo-600:hover,
-.clix-studio [class*="from-violet-600"]:hover {
+.clix-studio .bg-pink-600:hover,
+.clix-studio .bg-emerald-600:hover,
+.clix-studio .bg-cyan-600:hover,
+.clix-studio [class*="bg-zinc-800"]:hover,
+.clix-studio [class*="bg-zinc-900"]:hover,
+.clix-studio [class*="bg-[#1c1c2a]"]:hover,
+.clix-studio [class*="bg-gradient-to-r"]:hover,
+.clix-studio [class*="from-violet-600"]:hover,
+.clix-studio [class*="from-pink-600"]:hover {
   background: #FF4126 !important;
   border-color: #FF4126 !important;
+  color: #ffffff !important;
 }
 
 /* Red / YouTube buttons -> signature vermilion red, hover black */
