@@ -38,24 +38,29 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090d] studio-grid-bg flex items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-2xl bg-[#12121b] border border-[#242436] p-8 shadow-2xl">
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400 flex items-center justify-center">
-            <Clapperboard className="w-5 h-5 text-white" />
-          </div>
+    <div
+      className="min-h-screen bg-white text-black flex items-center justify-center px-4"
+      style={{ fontFamily: "'Archivo', system-ui, sans-serif" }}
+    >
+      <div className="w-full max-w-md bg-white border-2 border-black p-8 shadow-[6px_6px_0_#000]">
+        <div className="flex items-center justify-between mb-6 pb-4 border-b-2 border-black">
           <div>
-            <h1 className="text-xl font-bold text-white">ClipForge AI</h1>
-            <p className="text-xs text-zinc-400">Short Video Creation Studio</p>
+            <h1 className="text-2xl font-black tracking-[-0.05em] text-black">
+              Cli<span className="text-[#FF4126]">X</span>
+            </h1>
+            <p className="text-xs font-semibold text-neutral-600">Short Video Creation Studio</p>
           </div>
+          <span className="px-2 py-1 bg-black text-white text-[10px] font-bold uppercase tracking-widest">
+            STUDIO
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0b0b11] border border-[#1f1f2e] mb-6">
+        <div className="grid grid-cols-2 gap-2 p-1 bg-[#f5f5f5] border-2 border-black mb-6">
           <button
             type="button"
             onClick={() => setMode('login')}
-            className={`py-2 rounded-lg text-sm font-medium transition ${
-              mode === 'login' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-white'
+            className={`py-2 text-sm font-bold transition ${
+              mode === 'login' ? 'bg-black text-white' : 'text-black hover:bg-white'
             }`}
           >
             Sign In
@@ -63,8 +68,8 @@ export const AuthPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setMode('register')}
-            className={`py-2 rounded-lg text-sm font-medium transition ${
-              mode === 'register' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-white'
+            className={`py-2 text-sm font-bold transition ${
+              mode === 'register' ? 'bg-black text-white' : 'text-black hover:bg-white'
             }`}
           >
             Create Account
@@ -72,7 +77,7 @@ export const AuthPage: React.FC = () => {
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm">
+          <div className="mb-4 p-3 bg-[#FF4126]/10 border-2 border-[#FF4126] text-black text-sm font-semibold">
             {error}
           </div>
         )}
@@ -80,30 +85,36 @@ export const AuthPage: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && (
             <div>
-              <label className="block text-xs font-medium text-zinc-400 mb-1.5">Full Name</label>
+              <label className="block text-xs font-bold uppercase tracking-wider text-black mb-1.5">
+                Full Name
+              </label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alex Rivera"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b0b11] border border-[#26263a] text-sm text-white focus:outline-none focus:border-violet-500"
+                className="w-full px-3.5 py-2.5 bg-white border-2 border-black text-sm text-black focus:outline-none focus:border-[#FF4126]"
               />
             </div>
           )}
           <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1.5">Email Address</label>
+            <label className="block text-xs font-bold uppercase tracking-wider text-black mb-1.5">
+              Email Address
+            </label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="creator@example.com"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b0b11] border border-[#26263a] text-sm text-white focus:outline-none focus:border-violet-500"
+              className="w-full px-3.5 py-2.5 bg-white border-2 border-black text-sm text-black focus:outline-none focus:border-[#FF4126]"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-zinc-400 mb-1.5">Password</label>
+            <label className="block text-xs font-bold uppercase tracking-wider text-black mb-1.5">
+              Password
+            </label>
             <input
               type="password"
               required
@@ -111,28 +122,28 @@ export const AuthPage: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b0b11] border border-[#26263a] text-sm text-white focus:outline-none focus:border-violet-500"
+              className="w-full px-3.5 py-2.5 bg-white border-2 border-black text-sm text-black focus:outline-none focus:border-[#FF4126]"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition disabled:opacity-60"
+            className="w-full py-3 bg-black hover:bg-[#FF4126] text-white font-bold text-sm flex items-center justify-center gap-2 border-2 border-black transition disabled:opacity-60"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {mode === 'login' ? 'Sign In to Studio' : 'Create Studio Account'}
           </button>
         </form>
 
-        <div className="mt-5 pt-5 border-t border-[#222234]">
+        <div className="mt-5 pt-5 border-t-2 border-black">
           <button
             type="button"
             onClick={handleDemo}
             disabled={loading}
-            className="w-full py-2.5 rounded-xl bg-[#1a1a28] hover:bg-[#222235] border border-violet-500/30 text-violet-300 font-medium text-sm flex items-center justify-center gap-2 transition"
+            className="w-full py-2.5 bg-white hover:bg-black hover:text-white border-2 border-black text-black font-bold text-sm flex items-center justify-center gap-2 transition"
           >
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-4 h-4 text-[#FF4126]" />
             One-Click Demo Account
           </button>
         </div>

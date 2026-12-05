@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -707,4 +709,316 @@
   .mini-features b { font-size: 6px; }
   .mini-features span { font-size: 5px; }
   .concept-palette code { font-size: 6px; }
+}
+
+/* ============================================================================
+   CliX Brutalist Swiss Studio Theme (matches LandingPage: #FFFFFF / #000000 / #FF4126)
+   ============================================================================ */
+.clix-studio {
+  --cx-red: #FF4126;
+  --cx-black: #000000;
+  --cx-white: #ffffff;
+  --cx-muted: #f5f5f5;
+  --cx-ink-2: #525252;
+  background: var(--cx-white) !important;
+  color: var(--cx-black) !important;
+  font-family: 'Archivo', system-ui, -apple-system, sans-serif !important;
+}
+
+.clix-studio *,
+.clix-studio *::before,
+.clix-studio *::after {
+  border-radius: 0 !important;
+}
+
+/* Main surfaces & backgrounds */
+.clix-studio main,
+.clix-studio .themed-tool-page,
+.clix-studio .dashboard-page,
+.clix-studio .editor-film-suite {
+  background: #ffffff !important;
+  color: #000000 !important;
+  background-image: none !important;
+}
+
+/* Dark card surfaces -> crisp white with 2px black border */
+.clix-studio [class*="bg-[#09090d]"],
+.clix-studio [class*="bg-[#0b0b11]"],
+.clix-studio [class*="bg-[#0d0d14]"],
+.clix-studio [class*="bg-[#12121b]"],
+.clix-studio [class*="bg-[#12121c]"],
+.clix-studio [class*="bg-[#13131d]"],
+.clix-studio [class*="bg-[#131320]"],
+.clix-studio [class*="bg-[#14141f]"],
+.clix-studio [class*="bg-[#141420]"],
+.clix-studio [class*="bg-[#151520]"],
+.clix-studio [class*="bg-[#161621]"],
+.clix-studio [class*="bg-[#161622]"],
+.clix-studio [class*="bg-[#171724]"],
+.clix-studio [class*="bg-[#181825]"],
+.clix-studio [class*="bg-[#181826]"],
+.clix-studio [class*="bg-[#1a1a28]"],
+.clix-studio [class*="bg-[#1e1e2e]"],
+.clix-studio [class*="bg-gradient-to-br"] {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #000000 !important;
+}
+
+.clix-studio [class*="bg-[#171724]"],
+.clix-studio [class*="bg-[#141420]"],
+.clix-studio [class*="bg-[#131320]"],
+.clix-studio [class*="bg-[#0b0b11]"] {
+  background: #f6f6f6 !important;
+}
+
+/* Borders -> crisp black */
+.clix-studio [class*="border-[#"] {
+  border-color: #000000 !important;
+}
+
+/* Text colors */
+.clix-studio .text-white,
+.clix-studio .text-zinc-100,
+.clix-studio .text-zinc-200,
+.clix-studio .text-zinc-300 {
+  color: #000000 !important;
+}
+
+.clix-studio .text-zinc-400,
+.clix-studio .text-zinc-500 {
+  color: #525252 !important;
+}
+
+.clix-studio .text-violet-400,
+.clix-studio .text-violet-300,
+.clix-studio .text-cyan-400,
+.clix-studio .text-cyan-300,
+.clix-studio .text-amber-400,
+.clix-studio .text-rose-400 {
+  color: #FF4126 !important;
+}
+
+/* Keep white text inside dark/red buttons, active nav, badges, and video overlays */
+.clix-studio button.bg-black,
+.clix-studio button.bg-black *,
+.clix-studio a.bg-black,
+.clix-studio a.bg-black *,
+.clix-studio [class*="bg-[#FF4126]"],
+.clix-studio [class*="bg-[#FF4126]"] *,
+.clix-studio .bg-red-600,
+.clix-studio .bg-red-600 *,
+.clix-studio .bg-violet-600,
+.clix-studio .bg-violet-600 *,
+.clix-studio .bg-indigo-600,
+.clix-studio .bg-indigo-600 *,
+.clix-studio [class*="from-violet-600"],
+.clix-studio [class*="from-violet-600"] * {
+  color: #ffffff !important;
+}
+
+/* Primary violet/indigo buttons -> solid black, hover vermilion red */
+.clix-studio .bg-violet-600,
+.clix-studio .bg-indigo-600,
+.clix-studio [class*="from-violet-600"] {
+  background: #000000 !important;
+  background-image: none !important;
+  border: 2px solid #000000 !important;
+  font-weight: 700 !important;
+}
+.clix-studio .bg-violet-600:hover,
+.clix-studio .bg-indigo-600:hover,
+.clix-studio [class*="from-violet-600"]:hover {
+  background: #FF4126 !important;
+  border-color: #FF4126 !important;
+}
+
+/* Red / YouTube buttons -> signature vermilion red, hover black */
+.clix-studio .bg-red-600 {
+  background: #FF4126 !important;
+  border: 2px solid #000000 !important;
+  font-weight: 700 !important;
+}
+.clix-studio .bg-red-600:hover {
+  background: #000000 !important;
+}
+
+/* Soft tinted buttons / badges */
+.clix-studio [class*="bg-violet-500/"],
+.clix-studio [class*="bg-violet-600/"],
+.clix-studio [class*="bg-cyan-500/"],
+.clix-studio [class*="bg-amber-500/"],
+.clix-studio [class*="bg-red-600/"] {
+  background: #ffffff !important;
+  border: 2px solid #000000 !important;
+  color: #000000 !important;
+}
+
+.clix-studio [class*="bg-emerald-500/"],
+.clix-studio [class*="bg-emerald-600/"] {
+  background: #000000 !important;
+  border: 2px solid #000000 !important;
+  color: #ffffff !important;
+}
+.clix-studio [class*="bg-emerald-500/"] *,
+.clix-studio [class*="bg-emerald-600/"] * {
+  color: #ffffff !important;
+}
+
+.clix-studio [class*="bg-rose-500/"] {
+  background: #fff5f3 !important;
+  border: 2px solid #FF4126 !important;
+  color: #000000 !important;
+}
+
+/* Progress bars */
+.clix-studio [class*="from-violet-500"][class*="to-cyan-400"] {
+  background: #FF4126 !important;
+  background-image: none !important;
+}
+
+/* Inputs, selects, textareas */
+.clix-studio input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+.clix-studio select,
+.clix-studio textarea {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+}
+.clix-studio input:focus,
+.clix-studio select:focus,
+.clix-studio textarea:focus {
+  outline: 2px solid #FF4126 !important;
+  outline-offset: 1px;
+}
+
+/* Keep video containers & editor preview stage pure black */
+.clix-studio .bg-black,
+.clix-studio video {
+  background: #000000 !important;
+}
+.clix-studio .bg-black .text-white,
+.clix-studio .bg-black span {
+  color: #ffffff !important;
+}
+.clix-studio .bg-black .bg-violet-600\/90 {
+  background: #FF4126 !important;
+  border: 2px solid #ffffff !important;
+}
+
+/* Headings */
+.clix-studio h1,
+.clix-studio h2,
+.clix-studio h3 {
+  font-family: 'Archivo', system-ui, sans-serif !important;
+  font-weight: 900 !important;
+  letter-spacing: -0.03em;
+  color: #000000 !important;
+}
+
+/* Dashboard brutalist Swiss overrides */
+.clix-studio .dashboard-page {
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+.clix-studio .dashboard-heading h1,
+.clix-studio .continue-content h2,
+.clix-studio .dashboard-projects-heading h2 {
+  font-family: 'Archivo', system-ui, sans-serif !important;
+  font-weight: 900 !important;
+  color: #000000 !important;
+}
+.clix-studio .dashboard-heading h1 em {
+  color: #FF4126 !important;
+  font-style: normal !important;
+}
+.clix-studio .dashboard-eyebrow {
+  color: #000000 !important;
+  font-weight: 800 !important;
+}
+.clix-studio .dashboard-eyebrow i {
+  background: #FF4126 !important;
+  height: 2px !important;
+}
+.clix-studio .dashboard-continue,
+.clix-studio .dashboard-workflow-card,
+.clix-studio .dashboard-stats,
+.clix-studio .dashboard-project-row {
+  border: 2px solid #000000 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+.clix-studio .dashboard-workflow-card:hover,
+.clix-studio .dashboard-project-row:hover {
+  border-color: #FF4126 !important;
+  background: #fffaf9 !important;
+}
+.clix-studio .continue-visual {
+  background: #000000 !important;
+}
+.clix-studio .continue-index,
+.clix-studio .workflow-icon,
+.clix-studio .stat-icon,
+.clix-studio .project-arrow {
+  color: #FF4126 !important;
+}
+.clix-studio .dashboard-stat,
+.clix-studio .dashboard-projects-heading {
+  border-color: #000000 !important;
+}
+.clix-studio .stat-value {
+  color: #000000 !important;
+  font-weight: 900 !important;
+}
+
+/* Editor brutalist Swiss overrides */
+.clix-studio .editor-film-suite {
+  --editor-bg: #ffffff !important;
+  --editor-panel: #ffffff !important;
+  --editor-surface: #f5f5f5 !important;
+  --editor-line: #000000 !important;
+  --editor-ink: #000000 !important;
+  --editor-muted: #525252 !important;
+  --editor-sage: #FF4126 !important;
+  --editor-sage-dark: #000000 !important;
+  --editor-terracotta: #FF4126 !important;
+}
+.clix-studio .editor-film-suite > div:first-child {
+  border-bottom: 2px solid #000000 !important;
+  background: #ffffff !important;
+}
+.clix-studio .editor-film-suite > div:nth-child(2) > div:first-child,
+.clix-studio .editor-film-suite > div:nth-child(2) > div:nth-child(3) {
+  border-color: #000000 !important;
+  background: #ffffff !important;
+}
+.clix-studio .editor-film-suite > div:nth-child(2) > div:nth-child(2) {
+  background: #f5f5f5 !important;
+}
+.clix-studio .editor-film-suite .editor-timeline-track--video .group {
+  background: #000000 !important;
+  color: #ffffff !important;
+}
+.clix-studio .editor-film-suite .editor-timeline-track--overlay .group {
+  background: #FF4126 !important;
+  color: #ffffff !important;
+}
+.clix-studio .editor-film-suite .editor-timeline-track--audio .group {
+  background: #404040 !important;
+  color: #ffffff !important;
+}
+.clix-studio .editor-film-suite .editor-timeline-tracks > .absolute.top-0.bottom-0.w-0\.5 {
+  background: #FF4126 !important;
+  width: 2px !important;
+}
+
+/* Scrollbar */
+.clix-studio ::-webkit-scrollbar-track {
+  background: #f5f5f5;
+}
+.clix-studio ::-webkit-scrollbar-thumb {
+  background: #000000;
+}
+.clix-studio ::-webkit-scrollbar-thumb:hover {
+  background: #FF4126;
 }
