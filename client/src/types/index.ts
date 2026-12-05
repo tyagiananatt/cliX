@@ -93,7 +93,7 @@ export interface Clip {
   transcriptExcerpt: string;
   isStitched?: boolean;
   segments?: StitchedSegment[];
-  status: 'suggested' | 'editing' | 'exported';
+  status: 'suggested' | 'review' | 'editing' | 'exported';
   exportedUrl?: string;
 }
 

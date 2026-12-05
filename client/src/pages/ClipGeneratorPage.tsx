@@ -11,6 +11,7 @@ import {
   AlertCircle,
   ArrowRight,
   BrainCircuit,
+  BookmarkCheck,
 } from 'lucide-react';
 import { apiFetch, uploadFileWithProgress } from '../services/api';
 import { BoundedClipPlayer } from '../components/clips/BoundedClipPlayer';
@@ -54,7 +55,7 @@ export const ClipGeneratorPage: React.FC = () => {
     try {
       const res = await apiFetch<{ project: Project; clips: Clip[] }>(`/projects/${id}`);
       setProject(res.project);
-      setClips(res.clips);
+      setClips(res.clips.filter((c) => c.status !== 'review'));
       setAiProvider(res.project.aiProvider);
       setLanguage(res.project.language);
     } catch (err) {
@@ -193,7 +194,8 @@ export const ClipGeneratorPage: React.FC = () => {
   const handleReanalyze = async () => {
     if (!project || isReanalyzing || isJobRunning) return;
     setError('');
-    setNotice('Finding fresh, non-overlapping reels across the full video...');
+    setNotice('Clearing previous clips and finding completely new reels across the video...');
+    setClips([]);
     setIsReanalyzing(true);
     try {
       const res = await apiFetch<{ job: Job }>(`/projects/${project._id}/analyze`, {
@@ -215,6 +217,20 @@ export const ClipGeneratorPage: React.FC = () => {
         method: 'POST',
       });
       navigate(`/editor/${res.projectId}`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleMarkAsReview = async (clip: Clip) => {
+    setError('');
+    try {
+      await apiFetch(`/clips/${clip._id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'review' }),
+      });
+      setClips((prev) => prev.filter((c) => c._id !== clip._id));
+      setNotice(`Moved "${clip.title}" to Review Queue.`);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -519,6 +535,13 @@ export const ClipGeneratorPage: React.FC = () => {
                 Logical AI Clips ({clips.length})
               </h3>
               <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => navigate('/review')}
+                  className="px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-medium text-amber-200 flex items-center gap-1.5 transition"
+                >
+                  <BookmarkCheck className="w-3.5 h-3.5 text-amber-400" />
+                  Review Queue
+                </button>
                 <select
                   value={ytPrivacy}
                   onChange={(e) => setYtPrivacy(e.target.value as 'public' | 'unlisted' | 'private')}
@@ -599,7 +622,16 @@ export const ClipGeneratorPage: React.FC = () => {
                         {clip.suggestedPlatform.replace('_', ' ')}
                       </span>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          onClick={() => handleMarkAsReview(clip)}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-semibold text-amber-200 flex items-center gap-1 shrink-0 transition"
+                          title="Move clip to Review Queue"
+                        >
+                          <BookmarkCheck className="w-3.5 h-3.5 text-amber-400" />
+                          Mark as Review
+                        </button>
+
                         {postedYtUrls[clip._id] ? (
                           <a
                             href={postedYtUrls[clip._id]}

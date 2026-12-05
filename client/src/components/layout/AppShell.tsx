@@ -6,6 +6,7 @@ import {
   Scissors,
   Film,
   FolderKanban,
+  BookmarkCheck,
   CalendarClock,
   Settings,
   LogOut,
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { to: '/clip-generator', label: 'AI Clip Generator', icon: Scissors },
   { to: '/editor', label: 'Video Editor', icon: Film },
   { to: '/projects', label: 'My Projects', icon: FolderKanban },
+  { to: '/review', label: 'Review Queue', icon: BookmarkCheck },
   { to: '/schedule', label: 'Scheduled Posts', icon: CalendarClock },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
@@ -28,7 +30,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
-  const warmStudioTheme = ['/dashboard', '/clip-generator', '/create-video', '/projects', '/schedule', '/settings'].includes(location.pathname) || location.pathname.startsWith('/editor');
+  const warmStudioTheme = ['/dashboard', '/clip-generator', '/create-video', '/projects', '/review', '/schedule', '/settings'].includes(location.pathname) || location.pathname.startsWith('/editor');
 
   return (
     <div className={`studio-shell min-h-screen bg-[#09090d] text-zinc-100 flex${warmStudioTheme ? ' studio-shell--warm' : ''}`}>

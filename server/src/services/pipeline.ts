@@ -111,13 +111,13 @@ export function initVideoPipelineWorkers(): void {
     const targetDuration = Number(job.payload?.targetDuration || 30);
     const storyStitch = Boolean(job.payload?.storyStitch);
     const isReanalyze = Boolean(job.payload?.reanalyze);
-    const previousSuggested = isReanalyze
-      ? await dbStore.clips.findAll({ projectId: project._id, status: 'suggested' })
+    const existingClips = await dbStore.clips.findAll({ projectId: project._id });
+    const excludeRanges = isReanalyze
+      ? existingClips.map((c) => ({
+          startTime: c.startTime,
+          endTime: c.endTime,
+        }))
       : [];
-    const excludeRanges = previousSuggested.map((c) => ({
-      startTime: c.startTime,
-      endTime: c.endTime,
-    }));
 
     const { clips: suggested, usedProvider } = await generateLogicalClips({
       provider: project.aiProvider || 'gemini',
@@ -143,8 +143,12 @@ export function initVideoPipelineWorkers(): void {
       sceneBoundaries,
     });
 
-    // Replace previous suggested clips for this project
-    await dbStore.clips.deleteMany({ projectId: project._id, status: 'suggested' });
+    // Replace all previous non-review clips for this project (keep clips marked for Review)
+    for (const old of existingClips) {
+      if (old.status !== 'review') {
+        await dbStore.clips.deleteById(old._id);
+      }
+    }
 
     const now = new Date().toISOString();
     const createdClips: ClipDoc[] = [];

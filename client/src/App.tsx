@@ -9,6 +9,7 @@ import { CreateVideoPage } from './pages/CreateVideoPage';
 import { ClipGeneratorPage } from './pages/ClipGeneratorPage';
 import { EditorPage } from './pages/EditorPage';
 import { ProjectsPage } from './pages/ProjectsPage';
+import { ReviewPage } from './pages/ReviewPage';
 import { SchedulePage } from './pages/SchedulePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LandingConceptsPage } from './pages/LandingConceptsPage';
@@ -88,6 +89,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <ProjectsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/review"
+          element={
+            <ProtectedRoute>
+              <ReviewPage />
             </ProtectedRoute>
           }
         />

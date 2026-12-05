@@ -349,8 +349,23 @@ function computeTargetClipCount(videoDuration: number): number {
   return Math.min(8, Math.max(4, Math.floor(safeDur / 180) + 3));
 }
 
-function buildFullVideoTranscriptForLLM(transcript: TranscriptSegment[], maxChars = 28000): string {
-  const formatted = transcript.map((s) => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s] ${s.text}`);
+function buildFullVideoTranscriptForLLM(
+  transcript: TranscriptSegment[],
+  maxChars = 28000,
+  excludeRanges: Array<{ startTime: number; endTime: number }> = []
+): string {
+  const filtered =
+    excludeRanges.length > 0
+      ? transcript.filter(
+          (s) =>
+            !excludeRanges.some(
+              (ex) => s.end > ex.startTime + 2 && s.start < ex.endTime - 2
+            )
+        )
+      : transcript;
+
+  const source = filtered.length >= 4 ? filtered : transcript;
+  const formatted = source.map((s) => `[${s.start.toFixed(1)}s - ${s.end.toFixed(1)}s] ${s.text}`);
   const full = formatted.join('\n');
   if (full.length <= maxChars) return full;
 
@@ -362,10 +377,10 @@ function buildFullVideoTranscriptForLLM(transcript: TranscriptSegment[], maxChar
 
   for (let b = 0; b < bucketCount; b++) {
     const startIdx = b * bucketSize;
-    if (startIdx >= transcript.length) break;
-    const endIdx = Math.min(transcript.length, startIdx + bucketSize);
-    const chapterStart = transcript[startIdx].start.toFixed(0);
-    const chapterEnd = transcript[endIdx - 1].end.toFixed(0);
+    if (startIdx >= source.length) break;
+    const endIdx = Math.min(source.length, startIdx + bucketSize);
+    const chapterStart = source[startIdx].start.toFixed(0);
+    const chapterEnd = source[endIdx - 1].end.toFixed(0);
     let block = `--- [Chapter ${b + 1}: ${chapterStart}s - ${chapterEnd}s] ---\n`;
     for (let i = startIdx; i < endIdx; i++) {
       if (block.length + formatted[i].length + 1 > perBucketBudget) break;
@@ -678,7 +693,11 @@ export async function generateLogicalClips(params: {
   const minGap = Math.max(20, Math.min(90, Math.floor(params.videoDuration / (targetClipCount * 2.5))));
   const excludeRanges = params.excludeRanges || [];
 
-  const sampledTranscript = buildFullVideoTranscriptForLLM(params.transcript);
+  const sampledTranscript = buildFullVideoTranscriptForLLM(
+    params.transcript,
+    28000,
+    excludeRanges
+  );
 
   const genreGuidance: Record<VideoGenre, string> = {
     podcast:
@@ -746,8 +765,16 @@ CRITICAL RULES:
     };
   });
 
+  const freshOnly =
+    excludeRanges.length > 0
+      ? allSnapped.filter(
+          (clip) => !overlapsExcluded(clip.startTime, clip.endTime, excludeRanges)
+        )
+      : allSnapped;
+
+  const pool = freshOnly.length > 0 ? freshOnly : allSnapped;
   const spaced: LogicalClipSuggestion[] = [];
-  for (const clip of allSnapped) {
+  for (const clip of pool) {
     const tooClose = spaced.some(
       (existing) => !(clip.endTime + minGap <= existing.startTime || clip.startTime >= existing.endTime + minGap)
     );
@@ -755,7 +782,7 @@ CRITICAL RULES:
   }
 
   return {
-    clips: spaced.length >= 2 ? spaced : allSnapped,
+    clips: spaced.length >= 2 ? spaced : pool,
     usedProvider,
   };
 }

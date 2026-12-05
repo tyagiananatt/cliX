@@ -7,6 +7,49 @@ import type { EditConfigDoc } from '../types/models.js';
 const router = Router();
 router.use(requireAuth);
 
+router.get('/review', async (req: AuthRequest, res, next) => {
+  try {
+    const [clips, projects] = await Promise.all([
+      dbStore.clips.findAll({ userId: req.userId, status: 'review' }),
+      dbStore.projects.findAll({ userId: req.userId }),
+    ]);
+    const projectMap = new Map(projects.map((p) => [p._id, p]));
+    const items = clips
+      .map((clip) => {
+        const project = projectMap.get(clip.projectId);
+        return {
+          ...clip,
+          videoUrl: clip.exportedUrl || project?.videoUrl || '',
+          projectTitle: project?.title || 'Untitled Project',
+          transcript: project?.transcript || [],
+        };
+      })
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    res.json({ clips: items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id/status', async (req: AuthRequest, res, next) => {
+  try {
+    const clip = await dbStore.clips.findById(String(req.params.id));
+    if (!clip || clip.userId !== req.userId) {
+      res.status(404).json({ error: 'Clip not found' });
+      return;
+    }
+    const { status } = req.body as { status?: 'suggested' | 'review' };
+    if (status !== 'review' && status !== 'suggested') {
+      res.status(400).json({ error: 'status must be "review" or "suggested".' });
+      return;
+    }
+    const updated = await dbStore.clips.updateById(clip._id, { status });
+    res.json({ clip: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/project/:projectId', async (req: AuthRequest, res, next) => {
   try {
     const project = await dbStore.projects.findById(String(req.params.projectId));
