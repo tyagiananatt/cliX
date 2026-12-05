@@ -1,8 +1,11 @@
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import ffmpegStatic from 'ffmpeg-static';
 import { env } from '../../config/env.js';
 import type { TranscriptSegment, TranscriptWord } from '../../types/models.js';
+
+const FFMPEG_BIN = (ffmpegStatic as unknown as string) || 'ffmpeg';
 
 function buildWordsForSegment(text: string, start: number, end: number): TranscriptWord[] {
   const tokens = text.trim().split(/\s+/).filter(Boolean);
@@ -46,6 +49,104 @@ async function transcribeWithPythonWorker(
     });
     proc.on('error', () => resolve(null));
   });
+}
+
+async function compressAudioForWhisper(wavPath: string): Promise<{ filePath: string; cleanup: boolean }> {
+  const stat = fs.statSync(wavPath);
+  if (stat.size <= 22 * 1024 * 1024) {
+    return { filePath: wavPath, cleanup: false };
+  }
+  const mp3Path = wavPath.replace(/\.wav$/i, '') + `-whisper-${Date.now()}.mp3`;
+  await new Promise<void>((resolve, reject) => {
+    const proc = spawn(
+      FFMPEG_BIN,
+      ['-y', '-i', wavPath, '-ar', '16000', '-ac', '1', '-b:a', '32k', mp3Path],
+      { windowsHide: true }
+    );
+    proc.on('error', reject);
+    proc.on('close', (code) =>
+      code === 0 ? resolve() : reject(new Error(`ffmpeg mp3 compress exited with ${code}`))
+    );
+  });
+  return { filePath: mp3Path, cleanup: true };
+}
+
+async function transcribeWithGroq(
+  audioPath: string,
+  language: 'en' | 'hi'
+): Promise<TranscriptSegment[] | null> {
+  if (env.groqApiKeys.length === 0 || !fs.existsSync(audioPath)) return null;
+
+  let compressed: { filePath: string; cleanup: boolean } | null = null;
+  try {
+    compressed = await compressAudioForWhisper(audioPath);
+    const buffer = fs.readFileSync(compressed.filePath);
+    const isMp3 = compressed.filePath.endsWith('.mp3');
+
+    for (let i = 0; i < env.groqApiKeys.length; i++) {
+      const apiKey = env.groqApiKeys[i];
+      try {
+        const form = new FormData();
+        form.append(
+          'file',
+          new Blob([buffer], { type: isMp3 ? 'audio/mpeg' : 'audio/wav' }),
+          isMp3 ? 'audio.mp3' : 'audio.wav'
+        );
+        form.append('model', 'whisper-large-v3-turbo');
+        form.append('response_format', 'verbose_json');
+        form.append('timestamp_granularities[]', 'segment');
+        form.append('timestamp_granularities[]', 'word');
+        form.append('language', language);
+
+        const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: form,
+        });
+        if (!res.ok) {
+          console.warn(`[Groq Whisper] key #${i + 1} returned ${res.status}`);
+          continue;
+        }
+        const data = (await res.json()) as {
+          segments?: Array<{ start: number; end: number; text: string }>;
+          words?: Array<{ word: string; start: number; end: number }>;
+        };
+        if (!data.segments || data.segments.length === 0) continue;
+
+        const allWords = data.words || [];
+        return data.segments
+          .filter((s) => s.text.trim().length > 0)
+          .map((s, idx) => {
+            const segWords: TranscriptWord[] = allWords
+              .filter((w) => w.start >= s.start - 0.15 && w.end <= s.end + 0.15)
+              .map((w) => ({
+                word: w.word.trim(),
+                start: Number(w.start.toFixed(2)),
+                end: Number(w.end.toFixed(2)),
+              }))
+              .filter((w) => w.word.length > 0);
+
+            return {
+              id: `seg-${idx + 1}`,
+              start: Number(s.start.toFixed(2)),
+              end: Number(s.end.toFixed(2)),
+              text: s.text.trim(),
+              words: segWords.length > 0 ? segWords : buildWordsForSegment(s.text, s.start, s.end),
+            };
+          });
+      } catch (err) {
+        console.warn(`[Groq Whisper] key #${i + 1} error:`, (err as Error).message);
+      }
+    }
+    return null;
+  } catch (err) {
+    console.warn('[Groq Whisper] failed:', (err as Error).message);
+    return null;
+  } finally {
+    if (compressed?.cleanup && fs.existsSync(compressed.filePath)) {
+      fs.unlinkSync(compressed.filePath);
+    }
+  }
 }
 
 async function transcribeWithOpenAI(
@@ -130,6 +231,11 @@ export async function transcribeVideoAudio(params: {
     const pyResult = await transcribeWithPythonWorker(params.audioPath, params.language);
     if (pyResult && pyResult.length > 0) {
       return { segments: pyResult, source: 'faster-whisper' };
+    }
+
+    const groqResult = await transcribeWithGroq(params.audioPath, params.language);
+    if (groqResult && groqResult.length > 0) {
+      return { segments: groqResult, source: 'groq-whisper' };
     }
 
     const oaiResult = await transcribeWithOpenAI(params.audioPath, params.language);

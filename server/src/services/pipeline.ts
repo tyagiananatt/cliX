@@ -96,8 +96,19 @@ export function initVideoPipelineWorkers(): void {
     let segments = ytTranscript.length > 0 ? ytTranscript : project.transcript;
     let source = ytTranscript.length > 0 ? 'youtube-transcript-api' : 'existing-transcript';
 
-    if (!segments || segments.length === 0) {
-      await updateProgress(62, 'Generating timestamped transcript...');
+    const looksLikeDemoFallback =
+      project.sourceType !== 'demo' &&
+      Array.isArray(segments) &&
+      segments.length > 0 &&
+      (segments[0].text.includes('90% of creators quit') ||
+        segments[0].text.includes('शुरुआती तीन महीनों'));
+
+    if (!segments || segments.length === 0 || looksLikeDemoFallback) {
+      await updateProgress(62, 'Transcribing real voice with AI Whisper...');
+      if (!extracted && project.videoPath) {
+        const audioPath = path.join(env.uploadsDir, `${project._id}.wav`);
+        extracted = await extractAudio(project.videoPath, audioPath);
+      }
       const tr = await transcribeVideoAudio({
         audioPath: extracted,
         duration: info.duration,

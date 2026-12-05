@@ -337,6 +337,23 @@ export const EditorPage: React.FC = () => {
     }
   };
 
+  // Smooth ~60fps playhead sync while playing so word-by-word captions highlight live with voice
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+    const tick = () => {
+      if (videoRef.current && primaryVideoItem && !videoRef.current.paused) {
+        const rel =
+          primaryVideoItem.startTime +
+          Math.max(0, videoRef.current.currentTime - primaryVideoItem.trimStart);
+        setCurrentTime(rel);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, primaryVideoItem]);
+
   const seekTimeline = (relSeconds: number) => {
     setCurrentTime(relSeconds);
     const videoItems = config?.items.filter((i) => i.type === 'video') || [];
@@ -576,7 +593,9 @@ export const EditorPage: React.FC = () => {
   // Active caption & word highlighting
   const activeCaption = useMemo(() => {
     if (!config?.captionStyle.enabled) return null;
-    const absTime = (primaryVideoItem?.trimStart || 0) + currentTime;
+    const absTime = primaryVideoItem
+      ? primaryVideoItem.trimStart + Math.max(0, currentTime - primaryVideoItem.startTime)
+      : currentTime;
     return config.captions.find((c) => absTime >= c.start && absTime <= c.end) || null;
   }, [config, currentTime, primaryVideoItem]);
 
@@ -2654,7 +2673,9 @@ export const EditorPage: React.FC = () => {
 
             {/* Animated Word-by-Word Chunked Captions (z-20, draggable) */}
             {activeCaption && (() => {
-              const absTime = (primaryVideoItem?.trimStart || 0) + currentTime;
+              const absTime = primaryVideoItem
+                ? primaryVideoItem.trimStart + Math.max(0, currentTime - primaryVideoItem.startTime)
+                : currentTime;
               const chunkLimit = config.captionStyle.wordsPerChunk ?? 4;
               const allWords = activeCaption.words && activeCaption.words.length > 0
                 ? activeCaption.words
