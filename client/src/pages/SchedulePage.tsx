@@ -42,7 +42,7 @@ export const SchedulePage: React.FC = () => {
   });
   const [error, setError] = useState('');
   const [igHandle, setIgHandle] = useState('@creator_reels');
-  const [igCaption, setIgCaption] = useState('New short clip edited with ClipForge AI #Reels #Shorts');
+  const [igCaption, setIgCaption] = useState('New short clip edited with cliX #Reels #Shorts');
   const [igUserId, setIgUserId] = useState('');
   const [igAccessToken, setIgAccessToken] = useState('');
   const [showReelClips, setShowReelClips] = useState(false);

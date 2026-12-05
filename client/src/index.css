@@ -946,13 +946,12 @@
   outline-offset: 1px;
 }
 
-/* Keep video containers & editor preview stage pure black */
+/* Keep video containers & editor preview stage pure black without overriding caption word inline colors */
 .clix-studio .bg-black,
 .clix-studio video {
   background: #000000 !important;
 }
-.clix-studio .bg-black .text-white,
-.clix-studio .bg-black span {
+.clix-studio .bg-black .text-white {
   color: #ffffff !important;
 }
 .clix-studio .bg-black .bg-violet-600\/90 {

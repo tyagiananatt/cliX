@@ -162,7 +162,7 @@ export async function uploadVideoToYouTube(params: {
   const fileBuffer = fs.readFileSync(params.filePath);
   const privacy = params.privacyStatus || 'public';
 
-  const safeTitle = (params.title || 'ClipForge Short').slice(0, 100);
+  const safeTitle = (params.title || 'cliX Short').slice(0, 100);
   const safeDesc = params.description.includes('#Shorts')
     ? params.description
     : `${params.description}\n\n#Shorts`.trim();
@@ -180,7 +180,7 @@ export async function uploadVideoToYouTube(params: {
       snippet: {
         title: safeTitle,
         description: safeDesc.slice(0, 5000),
-        tags: (params.tags || ['Shorts', 'ClipForge']).map((t) => t.replace(/^#/, '')).slice(0, 15),
+        tags: (params.tags || ['Shorts', 'cliX']).map((t) => t.replace(/^#/, '')).slice(0, 15),
         categoryId: '22',
       },
       status: {

@@ -52,7 +52,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             className="flex items-center gap-2 cursor-pointer shrink-0"
           >
             <span className="font-black text-2xl tracking-[-0.05em] text-black">
-              Cli<b className="text-[#FF4126]">X</b>
+              cli<b className="text-[#FF4126]">X</b>
             </span>
             <span className="text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 bg-black text-white">
               STUDIO

@@ -928,7 +928,7 @@ Return JSON: { "title": string, "description": string, "hashtags": string[], "ke
       title: params.title || 'Key Insight Breakdown',
       description:
         (params.transcriptExcerpt.slice(0, 160) || 'A concise highlight clipped for short-form viewing.') +
-        '\n\nEdited with ClipForge AI.',
+        '\n\nEdited with cliX.',
       hashtags: ['#Shorts', '#Reels', '#ContentCreator', '#VideoEditing', '#Insights'],
       keywords: ['short form video', 'creator workflow', 'highlights', 'storytelling'],
       hook: 'Most creators overlook this one detail...',

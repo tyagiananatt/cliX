@@ -169,7 +169,7 @@ router.post('/publish-instagram-reel', async (req: AuthRequest, res, next) => {
           body: JSON.stringify({
             media_type: 'REELS',
             video_url: publicVideoUrl,
-            caption: caption || title || 'Posted with ClipForge AI',
+            caption: caption || title || 'Posted with cliX',
             access_token: token,
           }),
         }
@@ -247,7 +247,7 @@ router.post('/publish-instagram-reel', async (req: AuthRequest, res, next) => {
       clipId,
       title: title || 'Instagram Reel',
       description: caption || '',
-      hashtags: ['#Reels', '#ClipForgeAI'],
+      hashtags: ['#Reels', '#cliX'],
       platform: 'instagram_reels',
       scheduledFor: now,
       status: 'demo_scheduled',
@@ -325,13 +325,13 @@ router.post('/publish-youtube-short', async (req: AuthRequest, res, next) => {
 
     const { metadata: seoMeta } = await generateClipMetadata({
       provider: proj?.aiProvider || 'gemini',
-      title: title || clip?.title || proj?.title || 'ClipForge Short',
+      title: title || clip?.title || proj?.title || 'cliX Short',
       transcriptExcerpt: excerpt,
       platform: 'youtube_shorts',
     });
 
-    const finalTitle = seoMeta.title || title || 'ClipForge Short';
-    const finalDescription = seoMeta.description || description || 'Created with ClipForge AI #Shorts';
+    const finalTitle = seoMeta.title || title || 'cliX Short';
+    const finalDescription = seoMeta.description || description || 'Created with cliX #Shorts';
     const finalTags = seoMeta.keywords?.length
       ? seoMeta.keywords
       : seoMeta.hashtags?.map((h) => h.replace(/^#/, '')) || ['Shorts', 'Viral', 'Trending'];

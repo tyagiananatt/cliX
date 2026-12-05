@@ -32,7 +32,7 @@ async function bootstrap() {
 
   // Healthcheck
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'ClipForge AI API', timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', service: 'cliX API', timestamp: new Date().toISOString() });
   });
 
   // API Routes
@@ -52,7 +52,7 @@ async function bootstrap() {
   await initJobQueue();
 
   app.listen(env.port, () => {
-    console.log(`[ClipForge AI] Server running on http://localhost:${env.port}`);
+    console.log(`[cliX] Server running on http://localhost:${env.port}`);
   });
 }
 

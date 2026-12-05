@@ -21,8 +21,8 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   const { user, initialized } = useAuthStore();
   if (!initialized) {
     return (
-      <div className="min-h-screen bg-[#09090d] flex items-center justify-center text-zinc-400 text-sm">
-        Loading ClipForge AI Studio...
+      <div className="min-h-screen bg-white flex items-center justify-center text-black text-sm font-bold">
+        Loading cliX Studio...
       </div>
     );
   }

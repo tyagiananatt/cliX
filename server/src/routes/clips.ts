@@ -186,7 +186,7 @@ router.post('/:id/open-in-editor', async (req: AuthRequest, res, next) => {
       metadata: {
         title: clip.title,
         description: clip.description,
-        hashtags: ['#Shorts', '#Reels', '#ClipForgeAI'],
+        hashtags: ['#Shorts', '#Reels', '#cliX'],
         keywords: [clip.category, 'short video'],
         hook: clip.hook,
         cta: 'Follow for more!',

@@ -50,7 +50,7 @@ export const AuthPage: React.FC = () => {
         <div className="flex items-center justify-between mb-6 pb-4 border-b-2 border-black">
           <div>
             <h1 className="text-2xl font-black tracking-[-0.05em] text-black">
-              Cli<span className="text-[#FF4126]">X</span>
+              cli<span className="text-[#FF4126]">X</span>
             </h1>
             <p className="text-xs font-semibold text-neutral-600">Short Video Creation Studio</p>
           </div>

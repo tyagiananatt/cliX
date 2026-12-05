@@ -81,7 +81,7 @@ export const DashboardPage: React.FC = () => {
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b-2 border-black">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-widest text-[#FF4126] mb-1">
-            CliX Studio Overview
+            cliX Studio Overview
           </p>
           <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-black">
             Welcome back, {firstName}.
