@@ -725,9 +725,9 @@
   font-family: 'Archivo', system-ui, -apple-system, sans-serif !important;
 }
 
-.clix-studio *,
-.clix-studio *::before,
-.clix-studio *::after {
+.clix-studio *:not([data-preserve-radius]),
+.clix-studio *:not([data-preserve-radius])::before,
+.clix-studio *:not([data-preserve-radius])::after {
   border-radius: 0 !important;
 }
 
@@ -946,10 +946,12 @@
   outline-offset: 1px;
 }
 
-/* Keep video containers & editor preview stage pure black without overriding caption word inline colors */
-.clix-studio .bg-black,
-.clix-studio video {
+/* Keep video containers pure black while leaving <video> transparent so Ambient Blur / Color Glow shows behind */
+.clix-studio .bg-black {
   background: #000000 !important;
+}
+.clix-studio video {
+  background: transparent !important;
 }
 .clix-studio .bg-black .text-white {
   color: #ffffff !important;

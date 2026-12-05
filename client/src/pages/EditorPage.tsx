@@ -2589,10 +2589,13 @@ export const EditorPage: React.FC = () => {
                 }}
                 onTimeUpdate={handleTimeUpdate}
                 onEnded={() => setIsPlaying(false)}
-                className={`relative z-[1] w-full h-full ${
-                  config.cropMode === 'blur_bg' || config.fitBehavior === 'contain'
-                    ? 'object-contain'
-                    : 'object-cover cursor-move'
+                data-preserve-radius="true"
+                className={`relative z-[1] ${
+                  config.cropMode === 'blur_bg'
+                    ? 'max-w-full max-h-full w-auto h-auto object-contain overflow-hidden'
+                    : config.fitBehavior === 'contain'
+                      ? 'w-full h-full object-contain'
+                      : 'w-full h-full object-cover cursor-move'
                 }`}
                 style={{
                   ...liveVideoStyle,
