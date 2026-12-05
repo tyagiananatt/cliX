@@ -2,14 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  ArrowUpRight,
+  BookmarkCheck,
   CalendarClock,
   CheckCircle2,
   Clapperboard,
   Clock3,
   FileVideo2,
   FolderKanban,
-  Layers3,
   Plus,
   Scissors,
   Sparkles,
@@ -27,6 +26,13 @@ const EMPTY_STATS: DashboardStats = {
   exportedVideos: 0,
   scheduledPosts: 0,
 };
+
+function formatProjectTitle(raw: string): string {
+  return raw
+    .replace(/^YTSave\.to_YouTube_Media_[A-Za-z0-9_-]+_/, '')
+    .replace(/_/g, ' ')
+    .trim() || raw;
+}
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuthStore();
@@ -51,104 +57,282 @@ export const DashboardPage: React.FC = () => {
   const statCards = [
     { label: 'Projects', value: stats.totalProjects, icon: FolderKanban },
     { label: 'Uploaded', value: stats.uploadedVideos, icon: Upload },
-    { label: 'Clips made', value: stats.generatedClips, icon: Scissors },
+    { label: 'Clips Made', value: stats.generatedClips, icon: Scissors },
     { label: 'Drafts', value: stats.draftVideos, icon: FileVideo2 },
     { label: 'Exported', value: stats.exportedVideos, icon: CheckCircle2 },
     { label: 'Scheduled', value: stats.scheduledPosts, icon: CalendarClock },
   ];
 
-  const openProject = (project: Project) =>
-    navigate(project.type === 'ai_generated' ? `/editor/${project._id}` : `/clip-generator?project=${project._id}`);
+  const openProject = (project: Project) => {
+    if (project.type === 'long_to_short' && project.status === 'ready') {
+      navigate(`/clip-generator?project=${project._id}`);
+      return;
+    }
+    navigate(`/editor/${project._id}`);
+  };
+
+  const firstName = user?.name?.split(' ')[0] || 'Creator';
   const featuredProject = projects[0];
+  const recentProjects = projects.slice(0, 6);
 
   return (
-    <div className="dashboard-page">
-      <div className="dashboard-inner">
-        <header className="dashboard-heading">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      {/* Header */}
+      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b-2 border-black">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-widest text-[#FF4126] mb-1">
+            CliX Studio Overview
+          </p>
+          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-black">
+            Welcome back, {firstName}.
+          </h1>
+          <p className="text-sm text-neutral-600 mt-1">
+            Turn long-form videos into viral Shorts, edit captions, and post directly to YouTube.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap shrink-0">
+          <button
+            onClick={() => navigate('/clip-generator')}
+            className="px-4 py-2.5 bg-[#FF4126] hover:bg-black text-white font-bold text-sm border-2 border-black flex items-center gap-2 transition"
+          >
+            <Plus className="w-4 h-4" />
+            Clip Long Video
+          </button>
+          <button
+            onClick={() => navigate('/create-video')}
+            className="px-4 py-2.5 bg-black hover:bg-[#FF4126] text-white font-bold text-sm border-2 border-black flex items-center gap-2 transition"
+          >
+            <Sparkles className="w-4 h-4" />
+            Create from Prompt
+          </button>
+        </div>
+      </header>
+
+      {/* Stats Grid */}
+      <section aria-label="Studio stats" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {statCards.map(({ label, value, icon: Icon }) => (
+          <div
+            key={label}
+            className="p-4 bg-white border-2 border-black flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between text-neutral-600">
+              <span className="text-xs font-bold uppercase tracking-wider">{label}</span>
+              <Icon className="w-4 h-4 text-[#FF4126]" />
+            </div>
+            <div className="text-3xl font-black text-black">{loading ? '—' : value}</div>
+          </div>
+        ))}
+      </section>
+
+      {/* Featured Project + Quick Workflows */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Continue Recent Project */}
+        <div className="lg:col-span-7 bg-white border-2 border-black flex flex-col justify-between">
+          <div className="p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center flex-1">
+            <div
+              className="w-full sm:w-52 aspect-video bg-black border-2 border-black shrink-0 flex items-center justify-center relative overflow-hidden"
+              style={
+                featuredProject?.thumbnailUrl
+                  ? {
+                      backgroundImage: `linear-gradient(180deg, rgba(0,0,0,0.15), rgba(0,0,0,0.55)), url("${featuredProject.thumbnailUrl}")`,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }
+                  : undefined
+              }
+            >
+              <Clapperboard className="w-8 h-8 text-white" />
+              <span className="absolute top-2 left-2 px-2 py-0.5 bg-[#FF4126] text-white text-[10px] font-bold uppercase">
+                {featuredProject ? 'Latest' : 'New'}
+              </span>
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF4126]">
+                  {featuredProject ? 'Pick up where you left off' : 'Get Started'}
+                </span>
+                {featuredProject && (
+                  <span className="px-2 py-0.5 bg-black text-white text-[10px] font-bold uppercase">
+                    {featuredProject.status.replace(/_/g, ' ')}
+                  </span>
+                )}
+              </div>
+
+              <h2 className="text-xl font-black text-black line-clamp-2 break-words">
+                {featuredProject
+                  ? formatProjectTitle(featuredProject.title)
+                  : loading
+                    ? 'Loading your latest project...'
+                    : 'Start your first viral Short'}
+              </h2>
+
+              <p className="text-xs font-medium text-neutral-600">
+                {featuredProject
+                  ? `${featuredProject.type === 'ai_generated' ? 'AI Generated' : 'Long-to-Shorts'} • ${
+                      featuredProject.duration ? `${Math.round(featuredProject.duration)}s` : 'Draft'
+                    } • ${featuredProject.language.toUpperCase()}`
+                  : 'Import any YouTube link or upload a video to generate logical, high-retention clips.'}
+              </p>
+
+              <div className="pt-2 flex items-center gap-2 flex-wrap">
+                <button
+                  disabled={loading}
+                  onClick={() =>
+                    featuredProject ? openProject(featuredProject) : navigate('/clip-generator')
+                  }
+                  className="px-4 py-2 bg-black hover:bg-[#FF4126] text-white text-xs font-bold border-2 border-black flex items-center gap-2 transition"
+                >
+                  {featuredProject ? 'Continue Project' : 'Open Clip Generator'}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                {featuredProject && (
+                  <button
+                    onClick={() => navigate(`/editor/${featuredProject._id}`)}
+                    className="px-3.5 py-2 bg-white hover:bg-black hover:text-white text-black text-xs font-bold border-2 border-black transition"
+                  >
+                    Open Editor
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Studio Actions */}
+        <div className="lg:col-span-5 grid grid-cols-1 gap-3">
+          <button
+            onClick={() => navigate('/clip-generator')}
+            className="p-4 bg-white hover:bg-[#fffaf9] border-2 border-black hover:border-[#FF4126] text-left flex items-center justify-between gap-4 transition group"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 bg-black text-white flex items-center justify-center shrink-0 group-hover:bg-[#FF4126] transition">
+                <Scissors className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-black text-black">AI Clip Generator</div>
+                <div className="text-xs text-neutral-600 truncate">
+                  YouTube or upload → viral Shorts with live captions
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-black shrink-0" />
+          </button>
+
+          <button
+            onClick={() => navigate('/review')}
+            className="p-4 bg-white hover:bg-[#fffaf9] border-2 border-black hover:border-[#FF4126] text-left flex items-center justify-between gap-4 transition group"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 bg-black text-white flex items-center justify-center shrink-0 group-hover:bg-[#FF4126] transition">
+                <BookmarkCheck className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-black text-black">Review Queue</div>
+                <div className="text-xs text-neutral-600 truncate">
+                  Preview marked clips & 1-click post to YouTube
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-black shrink-0" />
+          </button>
+
+          <button
+            onClick={() => navigate('/create-video')}
+            className="p-4 bg-white hover:bg-[#fffaf9] border-2 border-black hover:border-[#FF4126] text-left flex items-center justify-between gap-4 transition group"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 bg-black text-white flex items-center justify-center shrink-0 group-hover:bg-[#FF4126] transition">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-black text-black">Create Video from Idea</div>
+                <div className="text-xs text-neutral-600 truncate">
+                  Prompt → AI script, storyboard & 9:16 MP4 render
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-black shrink-0" />
+          </button>
+        </div>
+      </section>
+
+      {/* Recent Projects List */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between border-b-2 border-black pb-3">
           <div>
-            <div className="dashboard-eyebrow"><span /> YOUR CREATIVE SPACE</div>
-            <h1>Good to see you, <em>{user?.name?.split(' ')[0] || 'Creator'}.</em></h1>
-            <p>Your next good cut starts here. What would you like to make?</p>
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#FF4126]">
+              Library
+            </p>
+            <h2 className="text-2xl font-black text-black">Recent Projects</h2>
           </div>
-          <button className="dashboard-create-button" onClick={() => navigate('/clip-generator')}>
-            <Plus size={16} /> Create a video <ArrowRight size={14} />
+          <button
+            onClick={() => navigate('/projects')}
+            className="px-3.5 py-1.5 bg-white hover:bg-black hover:text-white text-black text-xs font-bold border-2 border-black flex items-center gap-1.5 transition"
+          >
+            View All Projects
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
-        </header>
+        </div>
 
-        <section className="dashboard-continue" aria-label="Continue your recent project">
-          <div className="continue-visual" style={featuredProject?.thumbnailUrl ? { backgroundImage: `linear-gradient(180deg,transparent 45%,#17191499),url("${featuredProject.thumbnailUrl}")` } : undefined}>
-            <span className="continue-visual-label"><span /> {featuredProject ? 'LAST OPENED PROJECT' : loading ? 'YOUR STUDIO' : 'YOUR FIRST PROJECT'}</span>
-            <span className="continue-play"><Clapperboard size={17} /></span>
-            <span className="continue-visual-bottom">CLIPFORGE <i>·</i> STUDIO</span>
+        {loading ? (
+          <div className="p-8 border-2 border-black text-center text-sm font-medium text-neutral-600">
+            Loading projects...
           </div>
-          <div className="continue-content">
-            <div className="continue-content-top"><span>{featuredProject ? 'PICK UP WHERE YOU LEFT OFF' : loading ? 'LOADING YOUR WORK' : 'A GOOD PLACE TO BEGIN'}</span><span>{featuredProject ? featuredProject.status.replace(/_/g, ' ') : loading ? ' ' : 'YOUR NEXT STORY'}</span></div>
-            <h2>{featuredProject?.title || (loading ? 'Finding your latest project…' : 'A story starts with a moment.')}</h2>
-            <p>{featuredProject ? `${featuredProject.type === 'ai_generated' ? 'Created from an idea' : 'Long video clips'} · ${featuredProject.duration ? `${Math.round(featuredProject.duration)} sec` : 'Draft'} · ${featuredProject.language.toUpperCase()}` : loading ? 'Your recent work will be ready here.' : 'Bring in a long video and find the moments worth sharing.'}</p>
-            <button disabled={loading} onClick={() => featuredProject ? openProject(featuredProject) : navigate('/clip-generator')}>
-              {featuredProject ? 'Continue editing' : loading ? 'Loading projects' : 'Start your first clip'} <ArrowRight size={14} />
+        ) : recentProjects.length === 0 ? (
+          <div className="p-10 border-2 border-black text-center space-y-3 bg-[#f9f9f9]">
+            <p className="text-sm font-bold text-black">No projects yet</p>
+            <p className="text-xs text-neutral-600">
+              Import a YouTube video or upload a file to create your first project.
+            </p>
+            <button
+              onClick={() => navigate('/clip-generator')}
+              className="px-4 py-2 bg-[#FF4126] hover:bg-black text-white text-xs font-bold border-2 border-black inline-flex items-center gap-1.5 transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Create First Project
             </button>
-            <span className="continue-index">01</span>
           </div>
-        </section>
+        ) : (
+          <div className="border-2 border-black divide-y-2 divide-black bg-white">
+            {recentProjects.map((proj) => (
+              <div
+                key={proj._id}
+                onClick={() => openProject(proj)}
+                className="p-4 flex items-center justify-between gap-4 hover:bg-[#fffaf9] cursor-pointer transition"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-black truncate">
+                    {formatProjectTitle(proj.title)}
+                  </div>
+                  <div className="text-xs text-neutral-600 mt-0.5 flex items-center gap-2 flex-wrap">
+                    <span>{proj.type === 'ai_generated' ? 'AI Prompt' : 'Long → Shorts'}</span>
+                    <span>•</span>
+                    <span>{proj.language.toUpperCase()}</span>
+                    {proj.duration > 0 && (
+                      <>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock3 className="w-3 h-3" />
+                          {Math.round(proj.duration)}s
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
 
-        <section className="dashboard-workflows" aria-label="Start a creative workflow">
-          <button className="dashboard-workflow-card workflow-clips" onClick={() => navigate('/clip-generator')}>
-            <div className="workflow-card-head"><span className="workflow-icon"><Scissors size={18} /></span><ArrowUpRight size={17} /></div>
-            <span className="workflow-kicker">LONG VIDEO → SHORTS</span>
-            <h2>Find the moments<br />worth keeping.</h2>
-            <p>Upload a video and turn complete thoughts into ready-to-share clips.</p>
-            <span className="workflow-link">Open clip generator <ArrowRight size={13} /></span>
-            <span className="workflow-index">01</span>
-          </button>
-          <button className="dashboard-workflow-card workflow-prompt" onClick={() => navigate('/create-video')}>
-            <div className="workflow-card-head"><span className="workflow-icon"><Sparkles size={18} /></span><ArrowUpRight size={17} /></div>
-            <span className="workflow-kicker">START WITH AN IDEA</span>
-            <h2>Make a story<br />from scratch.</h2>
-            <p>Shape a prompt into a script, storyboard, and finished vertical video.</p>
-            <span className="workflow-link">Create from a prompt <ArrowRight size={13} /></span>
-            <span className="workflow-index">02</span>
-          </button>
-        </section>
-
-        <section className="dashboard-stats" aria-label="Studio activity">
-          <div className="dashboard-section-label"><span>AT A GLANCE</span><i /></div>
-          <div className="dashboard-stats-grid">
-            {statCards.map(({ label, value, icon: Icon }) => (
-              <article className="dashboard-stat" key={label}>
-                <div><Icon size={15} /><span>{label}</span></div>
-                <strong>{loading ? '—' : value}</strong>
-              </article>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="px-2.5 py-1 bg-[#f5f5f5] border border-black text-[11px] font-bold uppercase text-black">
+                    {proj.status.replace(/_/g, ' ')}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-[#FF4126]" />
+                </div>
+              </div>
             ))}
           </div>
-        </section>
-
-        <section className="dashboard-projects">
-          <div className="dashboard-projects-heading">
-            <div><div className="dashboard-section-label"><span>KEEP THE MOMENTUM</span><i /></div><h2>Recent projects</h2></div>
-            <button onClick={() => navigate('/projects')}>All projects <ArrowRight size={13} /></button>
-          </div>
-          {loading ? (
-            <div className="dashboard-project-empty"><span className="dashboard-empty-mark"><Clock3 size={19} /></span><p>Gathering your recent work…</p></div>
-          ) : projects.length === 0 ? (
-            <div className="dashboard-project-empty"><span className="dashboard-empty-mark"><Clapperboard size={19} /></span><h3>Your studio is ready.</h3><p>Start with a long video or bring a new idea to life.</p><button onClick={() => navigate('/clip-generator')}>Make your first clip <ArrowRight size={13} /></button></div>
-          ) : (
-            <div className="dashboard-project-list">
-              {projects.slice(0, 5).map((project, index) => (
-                <button className="dashboard-project-row" key={project._id} onClick={() => openProject(project)}>
-                  <span className={`project-thumb project-thumb-${index % 3}`}><Layers3 size={17} /></span>
-                  <span className="project-main"><strong>{project.title}</strong><small>{project.type === 'ai_generated' ? 'Created from an idea' : 'Long video clips'} <i>·</i> {project.language.toUpperCase()}</small></span>
-                  <span className="project-duration">{project.duration ? `${Math.round(project.duration)} sec` : 'Draft'}</span>
-                  <span className="project-status"><i />{project.status.replace(/_/g, ' ')}</span>
-                  <ArrowRight className="project-arrow" size={15} />
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <footer className="dashboard-footer"><span>CLIPFORGE STUDIO</span><span>MAKE SOMETHING THAT STAYS WITH YOU <i>✳</i></span></footer>
-      </div>
+        )}
+      </section>
     </div>
   );
 };
