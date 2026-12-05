@@ -801,7 +801,7 @@
 
 /* Keep white text inside ALL dark/red/gradient buttons, active nav, badges, and video overlays */
 .clix-studio .bg-black,
-.clix-studio .bg-black *,
+.clix-studio .bg-black *:not([data-caption-overlay]):not([data-caption-overlay] *),
 .clix-studio .hover\:bg-black:hover,
 .clix-studio .hover\:bg-black:hover *,
 .clix-studio .bg-\[\#FF4126\],

@@ -2795,6 +2795,7 @@ export const EditorPage: React.FC = () => {
 
               return (
                 <div
+                  data-caption-overlay="true"
                   onMouseDown={(e) => {
                     e.stopPropagation();
                     const box = previewBoxRef.current;
