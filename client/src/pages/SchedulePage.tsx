@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Link2,
   Instagram,
+  Youtube,
   Send,
   Loader2,
 } from 'lucide-react';
@@ -46,19 +47,39 @@ export const SchedulePage: React.FC = () => {
   const [showReelClips, setShowReelClips] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [igNotice, setIgNotice] = useState('');
+  const [ytStatus, setYtStatus] = useState<{
+    configured: boolean;
+    connected: boolean;
+    channelTitle: string | null;
+    redirectUri?: string;
+  }>({ configured: false, connected: false, channelTitle: null });
+  const [ytPrivacy, setYtPrivacy] = useState<'public' | 'unlisted' | 'private'>('public');
+  const [ytNotice, setYtNotice] = useState('');
+  const [publishingYtId, setPublishingYtId] = useState<string | null>(null);
 
   const loadData = async () => {
-    const [schedRes, projRes] = await Promise.all([
+    const [schedRes, projRes, ytRes] = await Promise.all([
       apiFetch<{ posts: ScheduledPost[]; reelClips?: ReelClipItem[] }>('/schedule'),
       apiFetch<{ projects: Project[] }>('/projects'),
+      apiFetch<{ configured: boolean; connected: boolean; channelTitle: string | null; redirectUri?: string }>(
+        '/youtube/status'
+      ).catch(() => ({ configured: false, connected: false, channelTitle: null })),
     ]);
     setPosts(schedRes.posts);
     setReelClips(schedRes.reelClips || []);
     setProjects(projRes.projects.filter((p) => p.exportedUrl || p.videoUrl));
+    setYtStatus(ytRes);
   };
 
   useEffect(() => {
     void loadData();
+    const ytParam = searchParams.get('youtube');
+    if (ytParam === 'connected') {
+      setYtNotice('YouTube channel connected! You can now post Shorts in 1 click.');
+      void fetchMe();
+    } else if (ytParam === 'error') {
+      setError(searchParams.get('msg') || 'YouTube OAuth connection failed.');
+    }
   }, []);
 
   useEffect(() => {
@@ -150,6 +171,56 @@ export const SchedulePage: React.FC = () => {
     }
   };
 
+  const handleConnectYouTube = async () => {
+    setError('');
+    try {
+      const res = await apiFetch<{ url: string }>('/youtube/auth-url');
+      window.location.href = res.url;
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleDisconnectYouTube = async () => {
+    setError('');
+    try {
+      await apiFetch('/youtube/disconnect', { method: 'POST' });
+      setYtNotice('YouTube channel disconnected.');
+      await loadData();
+      await fetchMe();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleOneClickPublishYouTube = async (clip: ReelClipItem) => {
+    setPublishingYtId(clip._id);
+    setError('');
+    setYtNotice('');
+    try {
+      const res = await apiFetch<{ youtubeUrl: string; youtubeVideoId: string }>(
+        '/schedule/publish-youtube-short',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            projectId: clip.projectId,
+            clipId: clip._id,
+            title: clip.title,
+            description: `${clip.description || clip.hook || ''}\n\n#Shorts`,
+            videoUrl: clip.videoUrl,
+            privacyStatus: ytPrivacy,
+          }),
+        }
+      );
+      setYtNotice(`Uploaded "${clip.title}" to YouTube Shorts: ${res.youtubeUrl}`);
+      await loadData();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPublishingYtId(null);
+    }
+  };
+
   return (
     <div className="themed-tool-page themed-tool-page--schedule max-w-7xl mx-auto p-6 space-y-6">
       <div>
@@ -172,6 +243,99 @@ export const SchedulePage: React.FC = () => {
           published externally unless you provide valid Instagram Graph API credentials + a public
           HTTPS URL. Use the Download button on any item for manual publishing.
         </div>
+      </div>
+
+      {/* YouTube Shorts 1-Click Auto-Publish */}
+      <div className="p-5 rounded-2xl bg-gradient-to-br from-[#1f1215] to-[#12121b] border border-red-500/30 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <Youtube className="w-5 h-5 text-red-400" />
+              YouTube Shorts 1-Click Auto-Publish
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Connect your YouTube channel once, then auto-render (9:16 + captions) and upload any clip directly.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={ytPrivacy}
+              onChange={(e) => setYtPrivacy(e.target.value as 'public' | 'unlisted' | 'private')}
+              className="px-3 py-1.5 rounded-xl bg-[#0b0b11] border border-[#2a2a3e] text-xs text-white"
+            >
+              <option value="public">Privacy: Public</option>
+              <option value="unlisted">Privacy: Unlisted</option>
+              <option value="private">Privacy: Private</option>
+            </select>
+            {ytStatus.connected ? (
+              <>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 font-medium">
+                  Connected: {ytStatus.channelTitle || 'YouTube'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDisconnectYouTube}
+                  className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200"
+                >
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleConnectYouTube}
+                className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white flex items-center gap-1.5"
+              >
+                <Youtube className="w-4 h-4" />
+                Connect YouTube Channel
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!ytStatus.configured && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+            Add <code>YOUTUBE_CLIENT_ID</code> and <code>YOUTUBE_CLIENT_SECRET</code> to <code>.env</code> (Redirect URI:{' '}
+            <code>{ytStatus.redirectUri || 'http://localhost:5000/api/youtube/callback'}</code>), then restart the server.
+          </div>
+        )}
+
+        {ytNotice && (
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 break-all">
+            {ytNotice}
+          </div>
+        )}
+
+        {reelClips.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+            {reelClips.slice(0, 6).map((clip) => (
+              <div
+                key={`yt-${clip._id}`}
+                className="p-3 rounded-xl bg-[#12121c] border border-[#242438] flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white truncate">{clip.title}</div>
+                  <div className="text-[11px] text-zinc-400">
+                    {Math.round(clip.duration)}s • {clip.projectTitle}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleOneClickPublishYouTube(clip)}
+                  disabled={publishingYtId === clip._id || !ytStatus.connected}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1 shrink-0"
+                >
+                  {publishingYtId === clip._id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  {publishingYtId === clip._id ? 'Uploading...' : 'Post'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Instagram Reel 1-Click Automation */}

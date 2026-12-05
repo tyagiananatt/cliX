@@ -12,6 +12,7 @@ import clipRoutes from './routes/clips.js';
 import aiRoutes from './routes/ai.js';
 import editorRoutes from './routes/editor.js';
 import scheduleRoutes from './routes/schedule.js';
+import youtubeRoutes from './routes/youtube.js';
 import jobRoutes from './routes/jobs.js';
 
 async function bootstrap() {
@@ -41,6 +42,7 @@ async function bootstrap() {
   app.use('/api/ai', aiRoutes);
   app.use('/api/editor', editorRoutes);
   app.use('/api/schedule', scheduleRoutes);
+  app.use('/api/youtube', youtubeRoutes);
   app.use('/api/jobs', jobRoutes);
 
   app.use(errorHandler);

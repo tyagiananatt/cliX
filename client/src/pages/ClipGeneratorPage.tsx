@@ -34,6 +34,14 @@ export const ClipGeneratorPage: React.FC = () => {
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
   const [isReanalyzing, setIsReanalyzing] = useState(false);
+  const [ytStatus, setYtStatus] = useState<{
+    configured: boolean;
+    connected: boolean;
+    channelTitle: string | null;
+  }>({ configured: false, connected: false, channelTitle: null });
+  const [ytPrivacy, setYtPrivacy] = useState<'public' | 'unlisted' | 'private'>('public');
+  const [postingClipId, setPostingClipId] = useState<string | null>(null);
+  const [postedYtUrls, setPostedYtUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -58,6 +66,11 @@ export const ClipGeneratorPage: React.FC = () => {
     if (initialProjectId) {
       void loadProject(initialProjectId);
     }
+    void apiFetch<{ configured: boolean; connected: boolean; channelTitle: string | null }>(
+      '/youtube/status'
+    )
+      .then((res) => setYtStatus(res))
+      .catch(() => {});
   }, [initialProjectId]);
 
   useEffect(() => {
@@ -204,6 +217,45 @@ export const ClipGeneratorPage: React.FC = () => {
       navigate(`/editor/${res.projectId}`);
     } catch (err) {
       setError((err as Error).message);
+    }
+  };
+
+  const handleConnectYouTube = async () => {
+    setError('');
+    try {
+      const res = await apiFetch<{ url: string }>('/youtube/auth-url');
+      window.location.href = res.url;
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handlePostToYouTube = async (clip: Clip) => {
+    if (!project || postingClipId) return;
+    setError('');
+    setNotice('');
+    setPostingClipId(clip._id);
+    try {
+      const res = await apiFetch<{ youtubeUrl: string; youtubeVideoId: string }>(
+        '/schedule/publish-youtube-short',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            projectId: project._id,
+            clipId: clip._id,
+            title: clip.title,
+            description: `${clip.description || clip.hook || ''}\n\n#Shorts`,
+            videoUrl: clip.exportedUrl || project.videoUrl,
+            privacyStatus: ytPrivacy,
+          }),
+        }
+      );
+      setPostedYtUrls((prev) => ({ ...prev, [clip._id]: res.youtubeUrl }));
+      setNotice(`Posted "${clip.title}" to YouTube Shorts: ${res.youtubeUrl}`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPostingClipId(null);
     }
   };
 
@@ -461,12 +513,37 @@ export const ClipGeneratorPage: React.FC = () => {
 
           {/* Bottom Full-Width Grid: Compact Logical Clip Suggestions */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-3">
               <h3 className="text-base font-semibold text-white flex items-center gap-2">
                 <BrainCircuit className="w-4 h-4 text-cyan-400" />
                 Logical AI Clips ({clips.length})
               </h3>
-              <span className="text-xs text-zinc-400">Snapped to speech boundaries</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  value={ytPrivacy}
+                  onChange={(e) => setYtPrivacy(e.target.value as 'public' | 'unlisted' | 'private')}
+                  className="px-2.5 py-1 rounded-lg bg-[#12121b] border border-[#2a2a3e] text-xs text-zinc-200"
+                  title="YouTube upload privacy"
+                >
+                  <option value="public">YouTube: Public</option>
+                  <option value="unlisted">YouTube: Unlisted</option>
+                  <option value="private">YouTube: Private</option>
+                </select>
+                {ytStatus.connected ? (
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-1.5">
+                    <Youtube className="w-3.5 h-3.5 text-red-400" />
+                    {ytStatus.channelTitle || 'YouTube Connected'}
+                  </span>
+                ) : (
+                  <button
+                    onClick={handleConnectYouTube}
+                    className="px-3 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-xs font-medium text-red-200 flex items-center gap-1.5 transition"
+                  >
+                    <Youtube className="w-3.5 h-3.5 text-red-400" />
+                    Connect YouTube
+                  </button>
+                )}
+              </div>
             </div>
 
             {clips.length === 0 ? (
@@ -517,18 +594,45 @@ export const ClipGeneratorPage: React.FC = () => {
                       </h4>
                     </div>
 
-                    <div className="pt-2.5 border-t border-[#1e1e2e] flex items-center justify-between gap-2">
+                    <div className="pt-2.5 border-t border-[#1e1e2e] flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[11px] text-zinc-400 truncate capitalize">
                         {clip.suggestedPlatform.replace('_', ' ')}
                       </span>
 
-                      <button
-                        onClick={() => handleOpenInEditor(clip._id)}
-                        className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white flex items-center gap-1 shrink-0"
-                      >
-                        Open in Editor
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {postedYtUrls[clip._id] ? (
+                          <a
+                            href={postedYtUrls[clip._id]}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-xs font-semibold text-emerald-300 flex items-center gap-1 shrink-0"
+                          >
+                            <Youtube className="w-3.5 h-3.5 text-red-400" />
+                            Posted ✓
+                          </a>
+                        ) : (
+                          <button
+                            onClick={() => handlePostToYouTube(clip)}
+                            disabled={postingClipId === clip._id}
+                            className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 text-xs font-semibold text-white flex items-center gap-1 shrink-0 transition"
+                          >
+                            {postingClipId === clip._id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Youtube className="w-3.5 h-3.5" />
+                            )}
+                            {postingClipId === clip._id ? 'Posting...' : 'Post to YouTube'}
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => handleOpenInEditor(clip._id)}
+                          className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white flex items-center gap-1 shrink-0"
+                        >
+                          Open in Editor
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}

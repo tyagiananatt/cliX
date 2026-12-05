@@ -65,6 +65,12 @@ export const env = {
   uploadMaxMb: Number(process.env.UPLOAD_MAX_MB || 500),
   igUserId: process.env.IG_USER_ID || '',
   igAccessToken: process.env.IG_ACCESS_TOKEN || '',
+  youtubeClientId: process.env.YOUTUBE_CLIENT_ID || '',
+  youtubeClientSecret: process.env.YOUTUBE_CLIENT_SECRET || '',
+  youtubeRedirectUri:
+    process.env.YOUTUBE_REDIRECT_URI ||
+    `http://localhost:${Number(process.env.PORT || 5000)}/api/youtube/callback`,
+  youtubeRefreshToken: process.env.YOUTUBE_REFRESH_TOKEN || '',
   publicBaseUrl: process.env.PUBLIC_BASE_URL || '',
   rootDir,
   uploadsDir: path.join(rootDir, 'uploads'),

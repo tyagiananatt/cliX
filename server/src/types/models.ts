@@ -17,6 +17,12 @@ export interface UserDoc {
     connectedAt: string;
     isDemo: boolean;
   }[];
+  youtubeAuth?: {
+    refreshToken: string;
+    channelId?: string;
+    channelTitle?: string;
+    connectedAt: string;
+  };
   createdAt: string;
   updatedAt: string;
 }

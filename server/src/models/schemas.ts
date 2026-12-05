@@ -10,6 +10,7 @@ const UserSchema = new Schema(
     preferredAiProvider: { type: String, default: 'gemini' },
     preferredLanguage: { type: String, default: 'en' },
     connectedAccounts: { type: Array, default: [] },
+    youtubeAuth: { type: Object, default: undefined },
   },
   { timestamps: true, _id: false }
 );

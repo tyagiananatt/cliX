@@ -5,10 +5,78 @@ import { env } from '../config/env.js';
 import { requireAuth, type AuthRequest } from '../middleware/auth.js';
 import { dbStore } from '../models/store.js';
 import { exportEditedVideo } from '../services/video/ffmpegService.js';
+import {
+  isYouTubeOAuthConfigured,
+  uploadVideoToYouTube,
+} from '../services/video/youtubeUploadService.js';
 import type { PlatformTarget, ScheduledPostDoc } from '../types/models.js';
 
 const router = Router();
 router.use(requireAuth);
+
+function resolveLocalMediaPath(mediaUrl: string): string {
+  if (mediaUrl.startsWith('/exports/')) {
+    return path.join(env.exportsDir, path.basename(mediaUrl));
+  }
+  if (mediaUrl.startsWith('/uploads/')) {
+    return path.join(env.uploadsDir, path.basename(mediaUrl));
+  }
+  return mediaUrl;
+}
+
+/**
+ * Ensures a clip has a rendered 9:16 MP4 on disk and returns both its URL and local path.
+ */
+async function ensureClipMp4(
+  projectId: string,
+  clipId: string | undefined,
+  fallbackVideoUrl: string
+): Promise<{ videoUrl: string; localPath: string }> {
+  let finalVideoUrl = fallbackVideoUrl;
+  if (clipId) {
+    const clip = await dbStore.clips.findById(clipId);
+    const proj = await dbStore.projects.findById(projectId);
+    if (clip && !clip.exportedUrl && proj?.videoPath) {
+      const outName = `reel-${clip._id}-${Date.now()}.mp4`;
+      const outPath = path.join(env.exportsDir, outName);
+      await exportEditedVideo({
+        inputVideoPath: proj.videoPath,
+        outPath,
+        startTime: clip.startTime,
+        endTime: clip.endTime,
+        aspectRatio: '9:16',
+        cropMode: 'blur_bg',
+        cropOffsetX: 0.5,
+        quality: '720p',
+        playbackSpeed: 1,
+        masterVolume: 1,
+        bgMusicVolume: 0,
+        captions: proj.transcript.filter(
+          (s) => s.end > clip.startTime && s.start < clip.endTime
+        ),
+        captionStyle: {
+          template: 'hormozi',
+          fontFamily: 'Inter',
+          fontSize: 28,
+          color: '#FFFFFF',
+          highlightColor: '#FACC15',
+          bgColor: 'rgba(0,0,0,0.65)',
+          position: 'bottom',
+          animation: 'word-pop',
+          enabled: true,
+        },
+      });
+      finalVideoUrl = `/exports/${outName}`;
+      await dbStore.clips.updateById(clip._id, {
+        status: 'exported',
+        exportedUrl: finalVideoUrl,
+      });
+    } else if (clip?.exportedUrl) {
+      finalVideoUrl = clip.exportedUrl;
+    }
+  }
+  return { videoUrl: finalVideoUrl, localPath: resolveLocalMediaPath(finalVideoUrl) };
+}
 
 router.get('/', async (req: AuthRequest, res, next) => {
   try {
@@ -58,49 +126,7 @@ router.post('/publish-instagram-reel', async (req: AuthRequest, res, next) => {
     }
 
     // If publishing a specific Logical AI Clip that hasn't been rendered yet, render that exact cut clip first
-    let finalVideoUrl = videoUrl;
-    if (clipId) {
-      const clip = await dbStore.clips.findById(clipId);
-      const proj = await dbStore.projects.findById(projectId);
-      if (clip && !clip.exportedUrl && proj?.videoPath) {
-        const outName = `reel-${clip._id}-${Date.now()}.mp4`;
-        const outPath = path.join(env.exportsDir, outName);
-        await exportEditedVideo({
-          inputVideoPath: proj.videoPath,
-          outPath,
-          startTime: clip.startTime,
-          endTime: clip.endTime,
-          aspectRatio: '9:16',
-          cropMode: 'blur_bg',
-          cropOffsetX: 0.5,
-          quality: '720p',
-          playbackSpeed: 1,
-          masterVolume: 1,
-          bgMusicVolume: 0,
-          captions: proj.transcript.filter(
-            (s) => s.end > clip.startTime && s.start < clip.endTime
-          ),
-          captionStyle: {
-            template: 'hormozi',
-            fontFamily: 'Inter',
-            fontSize: 28,
-            color: '#FFFFFF',
-            highlightColor: '#FACC15',
-            bgColor: 'rgba(0,0,0,0.65)',
-            position: 'bottom',
-            animation: 'word-pop',
-            enabled: true,
-          },
-        });
-        finalVideoUrl = `/exports/${outName}`;
-        await dbStore.clips.updateById(clip._id, {
-          status: 'exported',
-          exportedUrl: finalVideoUrl,
-        });
-      } else if (clip?.exportedUrl) {
-        finalVideoUrl = clip.exportedUrl;
-      }
-    }
+    const { videoUrl: finalVideoUrl } = await ensureClipMp4(projectId, clipId, videoUrl);
 
     const userId = igUserId?.trim() || env.igUserId;
     const token = igAccessToken?.trim() || env.igAccessToken;
@@ -214,6 +240,106 @@ router.post('/publish-instagram-reel', async (req: AuthRequest, res, next) => {
       notice:
         'Saved in Demo Mode (not published to live Instagram). Set IG_USER_ID, IG_ACCESS_TOKEN, and a public HTTPS PUBLIC_BASE_URL in .env to enable live Instagram Graph API publishing.',
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 1-Click YouTube Short Publish (renders 9:16 MP4 if needed and uploads via YouTube Data API v3)
+router.post('/publish-youtube-short', async (req: AuthRequest, res, next) => {
+  try {
+    const { projectId, clipId, title, description, hashtags, privacyStatus, videoUrl } =
+      req.body as {
+        projectId?: string;
+        clipId?: string;
+        title?: string;
+        description?: string;
+        hashtags?: string[];
+        privacyStatus?: 'public' | 'unlisted' | 'private';
+        videoUrl?: string;
+      };
+
+    if (!projectId || !videoUrl) {
+      res.status(400).json({ error: 'projectId and videoUrl are required.' });
+      return;
+    }
+
+    if (!isYouTubeOAuthConfigured()) {
+      res.status(400).json({
+        error: 'YouTube OAuth is not configured. Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env.',
+      });
+      return;
+    }
+
+    const user = await dbStore.users.findById(req.userId!);
+    const refreshToken = user?.youtubeAuth?.refreshToken || env.youtubeRefreshToken;
+    if (!refreshToken) {
+      res.status(400).json({
+        error: 'YouTube channel not connected yet. Click "Connect YouTube" first.',
+      });
+      return;
+    }
+
+    const { videoUrl: finalVideoUrl, localPath } = await ensureClipMp4(
+      projectId,
+      clipId,
+      videoUrl
+    );
+    const now = new Date().toISOString();
+
+    try {
+      const uploaded = await uploadVideoToYouTube({
+        refreshToken,
+        filePath: localPath,
+        title: title || 'ClipForge Short',
+        description: description || 'Created with ClipForge AI #Shorts',
+        tags: hashtags || ['Shorts', 'ClipForge'],
+        privacyStatus: privacyStatus || 'public',
+      });
+
+      const publishedPost: ScheduledPostDoc = {
+        _id: uuid(),
+        userId: req.userId!,
+        projectId,
+        clipId,
+        title: title || 'YouTube Short',
+        description: `${description || ''}\n${uploaded.youtubeUrl}`.trim(),
+        hashtags: hashtags || ['#Shorts'],
+        platform: 'youtube_shorts',
+        scheduledFor: now,
+        status: 'published',
+        videoUrl: finalVideoUrl,
+        isDemoMode: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await dbStore.scheduledPosts.create(publishedPost);
+      res.status(201).json({
+        post: publishedPost,
+        youtubeVideoId: uploaded.videoId,
+        youtubeUrl: uploaded.youtubeUrl,
+      });
+    } catch (uploadErr) {
+      const errMsg = (uploadErr as Error).message || 'YouTube upload failed';
+      const failedPost: ScheduledPostDoc = {
+        _id: uuid(),
+        userId: req.userId!,
+        projectId,
+        clipId,
+        title: title || 'YouTube Short',
+        description: errMsg,
+        hashtags: hashtags || ['#Shorts'],
+        platform: 'youtube_shorts',
+        scheduledFor: now,
+        status: 'failed',
+        videoUrl: finalVideoUrl,
+        isDemoMode: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await dbStore.scheduledPosts.create(failedPost);
+      res.status(502).json({ error: errMsg, post: failedPost });
+    }
   } catch (err) {
     next(err);
   }
