@@ -1662,14 +1662,17 @@ export const EditorPage: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] text-zinc-400">Font Size</label>
+                    <label className="text-[11px] text-zinc-400">
+                      Font Size ({config.captionStyle.fontSize}px)
+                    </label>
                     <input
-                      type="number"
-                      min={14}
-                      max={48}
+                      type="range"
+                      min={8}
+                      max={56}
+                      step={1}
                       value={config.captionStyle.fontSize}
                       onChange={(e) => updateCaptionStyle({ fontSize: Number(e.target.value) })}
-                      className="w-full mt-1 px-2 py-1.5 rounded-lg bg-[#141420] border border-[#262638] text-xs text-white"
+                      className="w-full mt-2 accent-violet-500 cursor-pointer"
                     />
                   </div>
                 </div>
@@ -1729,7 +1732,7 @@ export const EditorPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-zinc-300">
+                <div className="grid grid-cols-3 gap-2 text-[11px] text-zinc-300">
                   <label className="flex items-center justify-between p-2 rounded-lg bg-[#141420] border border-[#262638] cursor-pointer">
                     <span>Auto-Emoji</span>
                     <input
@@ -1744,6 +1747,21 @@ export const EditorPage: React.FC = () => {
                       type="checkbox"
                       checked={config.captionStyle.textStroke ?? true}
                       onChange={(e) => updateCaptionStyle({ textStroke: e.target.checked })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between p-2 rounded-lg bg-[#141420] border border-[#262638] cursor-pointer">
+                    <span>Black BG</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(
+                        config.captionStyle.bgColor &&
+                          config.captionStyle.bgColor !== 'transparent'
+                      )}
+                      onChange={(e) =>
+                        updateCaptionStyle({
+                          bgColor: e.target.checked ? 'rgba(0,0,0,0.65)' : 'transparent',
+                        })
+                      }
                     />
                   </label>
                 </div>
@@ -2749,8 +2767,8 @@ export const EditorPage: React.FC = () => {
                   style={{
                     top: `${yPct}%`,
                     transform: 'translateY(-50%)',
-                    backgroundColor: config.captionStyle.bgColor,
-                    fontSize: `${Math.max(13, config.captionStyle.fontSize * 0.65)}px`,
+                    backgroundColor: config.captionStyle.bgColor || 'transparent',
+                    fontSize: `${Math.max(6, Math.round((config.captionStyle.fontSize || 24) * 0.5))}px`,
                     textAlign: align,
                     textShadow:
                       config.captionStyle.textStroke ?? true

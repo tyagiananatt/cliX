@@ -376,7 +376,11 @@ export async function exportEditedVideo(params: ExportVideoParams): Promise<stri
         : params.captionStyle.position === 'center'
           ? 10
           : 2;
-    vf += `,subtitles='${escapedSrt}':force_style='FontSize=${Math.max(14, Math.round((params.captionStyle.fontSize || 24) * 0.7))},Alignment=${alignment},Bold=1,Outline=2'`;
+    const hasBg = Boolean(
+      params.captionStyle.bgColor && params.captionStyle.bgColor !== 'transparent'
+    );
+    const borderStyle = hasBg ? 'BorderStyle=4,BackColour=&H99000000' : 'BorderStyle=1,Outline=2';
+    vf += `,subtitles='${escapedSrt}':force_style='FontSize=${Math.max(6, Math.round((params.captionStyle.fontSize || 24) * 0.7))},Alignment=${alignment},Bold=1,${borderStyle}'`;
   }
 
   // Apply Color Grading & Video Graph Filters
