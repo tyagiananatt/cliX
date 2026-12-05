@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#000000" />
+  <rect x="0" y="56" width="64" height="8" fill="#FF4126" />
+  <text
+    x="50%"
+    y="40"
+    text-anchor="middle"
+    font-family="Arial Black, Helvetica, sans-serif"
+    font-weight="900"
+    font-size="28"
+    letter-spacing="-2"
+  >
+    <tspan fill="#FFFFFF">cli</tspan><tspan fill="#FF4126">X</tspan>
+  </text>
+</svg>
