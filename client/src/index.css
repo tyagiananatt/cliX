@@ -800,10 +800,10 @@
 }
 
 /* Keep white text inside dark/red buttons, active nav, badges, and video overlays */
-.clix-studio button.bg-black,
-.clix-studio button.bg-black *,
-.clix-studio a.bg-black,
-.clix-studio a.bg-black *,
+.clix-studio [class*="bg-black"],
+.clix-studio [class*="bg-black"] *,
+.clix-studio [class*="hover:bg-black"]:hover,
+.clix-studio [class*="hover:bg-black"]:hover *,
 .clix-studio [class*="bg-[#FF4126]"],
 .clix-studio [class*="bg-[#FF4126]"] *,
 .clix-studio .bg-red-600,
@@ -813,8 +813,26 @@
 .clix-studio .bg-indigo-600,
 .clix-studio .bg-indigo-600 *,
 .clix-studio [class*="from-violet-600"],
-.clix-studio [class*="from-violet-600"] * {
+.clix-studio [class*="from-violet-600"] *,
+.clix-studio .dashboard-heading button,
+.clix-studio .dashboard-heading button *,
+.clix-studio .continue-content button,
+.clix-studio .continue-content button *,
+.clix-studio .continue-visual,
+.clix-studio .continue-visual * {
   color: #ffffff !important;
+}
+
+.clix-studio .dashboard-heading button,
+.clix-studio .continue-content button {
+  background: #000000 !important;
+  border: 2px solid #000000 !important;
+  font-weight: 700 !important;
+}
+.clix-studio .dashboard-heading button:hover,
+.clix-studio .continue-content button:hover {
+  background: #FF4126 !important;
+  border-color: #FF4126 !important;
 }
 
 /* Primary violet/indigo buttons -> solid black, hover vermilion red */
