@@ -12,6 +12,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { apiFetch, uploadFileWithProgress } from '../services/api';
+import { toast } from '../store/toastStore';
 import type { AiProvider, Job, Project, StoryboardScene } from '../types';
 
 export const CreateVideoPage: React.FC = () => {
@@ -57,6 +58,7 @@ export const CreateVideoPage: React.FC = () => {
       });
       setScript(res.script);
       setScenes(res.scenes);
+      toast.success(`Generated ${res.scenes.length}-scene storyboard!`);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -84,6 +86,7 @@ export const CreateVideoPage: React.FC = () => {
             : s
         )
       );
+      toast.success('Scene media uploaded!');
     } catch (err) {
       setError((err as Error).message);
     }
@@ -115,6 +118,7 @@ export const CreateVideoPage: React.FC = () => {
       });
       setRenderedProject(res.project);
       setRenderingJob(res.job);
+      toast.info('Rendering short video...');
     } catch (err) {
       setError((err as Error).message);
     }

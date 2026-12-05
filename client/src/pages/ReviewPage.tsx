@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '../services/api';
+import { toast } from '../store/toastStore';
 import { BoundedClipPlayer } from '../components/clips/BoundedClipPlayer';
 import type { Clip, TranscriptSegment } from '../types';
 
@@ -86,6 +87,7 @@ export const ReviewPage: React.FC = () => {
       });
       setPostedYtUrls((prev) => ({ ...prev, [clip._id]: res.youtubeUrl }));
       setNotice(`Posted "${clip.title}" to YouTube Shorts: ${res.youtubeUrl}`);
+      toast.success(`Posted "${clip.title}" to YouTube Shorts!`);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -113,6 +115,7 @@ export const ReviewPage: React.FC = () => {
       });
       setClips((prev) => prev.filter((c) => c._id !== clipId));
       setNotice('Removed clip from Review Queue.');
+      toast.info('Removed clip from Review Queue.');
     } catch (err) {
       setError((err as Error).message);
     }

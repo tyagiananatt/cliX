@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clapperboard, Sparkles, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { toast } from '../store/toastStore';
 
 export const AuthPage: React.FC = () => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -18,8 +19,10 @@ export const AuthPage: React.FC = () => {
     try {
       if (mode === 'login') {
         await login(email, password);
+        toast.success('Signed in to CliX Studio!');
       } else {
         await register(name, email, password);
+        toast.success('Account created! Welcome to CliX Studio.');
       }
       navigate('/dashboard');
     } catch (err) {
@@ -31,6 +34,7 @@ export const AuthPage: React.FC = () => {
     setError('');
     try {
       await demoLogin();
+      toast.success('Signed in with Demo Account!');
       navigate('/dashboard');
     } catch (err) {
       setError((err as Error).message);

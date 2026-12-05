@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Settings, CheckCircle2, KeyRound } from 'lucide-react';
 import { apiFetch } from '../services/api';
+import { toast } from '../store/toastStore';
 import { useAuthStore } from '../store/authStore';
 import type { AiProvider } from '../types';
 
@@ -28,6 +29,7 @@ export const SettingsPage: React.FC = () => {
       preferredLanguage: language,
     });
     setSaved(true);
+    toast.success('Studio settings saved!');
     setTimeout(() => setSaved(false), 2500);
   };
 

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../services/api';
+import { toast } from '../store/toastStore';
 import type { Project } from '../types';
 
 export const ProjectsPage: React.FC = () => {
@@ -46,11 +47,13 @@ export const ProjectsPage: React.FC = () => {
 
   const handleDuplicate = async (id: string) => {
     await apiFetch(`/projects/${id}/duplicate`, { method: 'POST' });
+    toast.success('Project duplicated!');
     await load();
   };
 
   const handleDelete = async (id: string) => {
     await apiFetch(`/projects/${id}`, { method: 'DELETE' });
+    toast.info('Project deleted.');
     await load();
   };
 

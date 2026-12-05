@@ -13,6 +13,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { apiFetch } from '../services/api';
+import { toast } from '../store/toastStore';
 import { useAuthStore } from '../store/authStore';
 import { BoundedClipPlayer } from '../components/clips/BoundedClipPlayer';
 import type { Clip, PlatformTarget, Project, ScheduledPost, TranscriptSegment } from '../types';
@@ -76,9 +77,12 @@ export const SchedulePage: React.FC = () => {
     const ytParam = searchParams.get('youtube');
     if (ytParam === 'connected') {
       setYtNotice('YouTube channel connected! You can now post Shorts in 1 click.');
+      toast.success('YouTube channel connected!');
       void fetchMe();
     } else if (ytParam === 'error') {
-      setError(searchParams.get('msg') || 'YouTube OAuth connection failed.');
+      const msg = searchParams.get('msg') || 'YouTube OAuth connection failed.';
+      setError(msg);
+      toast.error(msg);
     }
   }, []);
 
@@ -113,6 +117,7 @@ export const SchedulePage: React.FC = () => {
       });
       setTitle('');
       setDescription('');
+      toast.success('Post scheduled!');
       await loadData();
     } catch (err) {
       setError((err as Error).message);
@@ -129,6 +134,7 @@ export const SchedulePage: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     await apiFetch(`/schedule/${id}`, { method: 'DELETE' });
+    toast.info('Scheduled post deleted.');
     await loadData();
   };
 
@@ -213,6 +219,7 @@ export const SchedulePage: React.FC = () => {
         }
       );
       setYtNotice(`Uploaded "${clip.title}" to YouTube Shorts: ${res.youtubeUrl}`);
+      toast.success(`Uploaded "${clip.title}" to YouTube Shorts!`);
       await loadData();
     } catch (err) {
       setError((err as Error).message);

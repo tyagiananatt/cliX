@@ -14,6 +14,7 @@ import {
   BookmarkCheck,
 } from 'lucide-react';
 import { apiFetch, uploadFileWithProgress } from '../services/api';
+import { toast } from '../store/toastStore';
 import { BoundedClipPlayer } from '../components/clips/BoundedClipPlayer';
 import type { AiProvider, Clip, Job, Project } from '../types';
 
@@ -86,7 +87,11 @@ export const ClipGeneratorPage: React.FC = () => {
           await loadProject(res.job.projectId);
           const count = Number((res.job.result as { clipCount?: number } | undefined)?.clipCount || 0);
           if (count > 0) {
-            setNotice(`Ready! Generated ${count} logical clips across the video.`);
+            const msg = `Ready! Generated ${count} logical clips across the video.`;
+            setNotice(msg);
+            toast.success(msg);
+          } else {
+            toast.success('Video analysis complete!');
           }
         } else if (res.job.status === 'failed') {
           clearInterval(timer);
@@ -197,6 +202,7 @@ export const ClipGeneratorPage: React.FC = () => {
     setNotice('Clearing previous clips and finding completely new reels across the video...');
     setClips([]);
     setIsReanalyzing(true);
+    toast.info('Re-analyzing video for fresh, non-overlapping clips...');
     try {
       const res = await apiFetch<{ job: Job }>(`/projects/${project._id}/analyze`, {
         method: 'POST',
@@ -231,6 +237,7 @@ export const ClipGeneratorPage: React.FC = () => {
       });
       setClips((prev) => prev.filter((c) => c._id !== clip._id));
       setNotice(`Moved "${clip.title}" to Review Queue.`);
+      toast.success(`Moved "${clip.title}" to Review Queue.`);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -267,7 +274,9 @@ export const ClipGeneratorPage: React.FC = () => {
         }
       );
       setPostedYtUrls((prev) => ({ ...prev, [clip._id]: res.youtubeUrl }));
-      setNotice(`Posted "${clip.title}" to YouTube Shorts: ${res.youtubeUrl}`);
+      const msg = `Posted "${clip.title}" to YouTube Shorts!`;
+      setNotice(`${msg} ${res.youtubeUrl}`);
+      toast.success(msg);
     } catch (err) {
       setError((err as Error).message);
     } finally {

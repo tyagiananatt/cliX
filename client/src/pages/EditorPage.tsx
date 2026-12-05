@@ -32,6 +32,7 @@ import {
   BookmarkCheck,
 } from 'lucide-react';
 import { apiFetch, uploadFileWithProgress } from '../services/api';
+import { toast } from '../store/toastStore';
 import {
   DEFAULT_ADDED_AUDIO,
   DEFAULT_AMBIENT,
@@ -397,6 +398,7 @@ export const EditorPage: React.FC = () => {
         body: JSON.stringify(config),
       });
       markSaved();
+      toast.success('Settings saved & applied to all project clips!');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -420,6 +422,7 @@ export const EditorPage: React.FC = () => {
         body: JSON.stringify({ status: 'review' }),
       });
       setMarkedReview(true);
+      toast.success('Saved & moved clip to Review Queue!');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -435,6 +438,7 @@ export const EditorPage: React.FC = () => {
         method: 'POST',
       });
       setExportJob(res.job);
+      toast.info('Rendering MP4 export...');
     } catch (err) {
       setError((err as Error).message);
     }
