@@ -29,6 +29,7 @@ import {
   FlipHorizontal,
   Snowflake,
   ShieldCheck,
+  BookmarkCheck,
 } from 'lucide-react';
 import { apiFetch, uploadFileWithProgress } from '../services/api';
 import {
@@ -198,6 +199,8 @@ export const EditorPage: React.FC = () => {
   const previewBoxRef = useRef<HTMLDivElement | null>(null);
   const [newOverlayText, setNewOverlayText] = useState('Wait for the ending...');
   const [saving, setSaving] = useState(false);
+  const [markingReview, setMarkingReview] = useState(false);
+  const [markedReview, setMarkedReview] = useState(false);
   const [exportJob, setExportJob] = useState<Job | null>(null);
   const [exportedUrl, setExportedUrl] = useState<string | null>(null);
   const [metaLoading, setMetaLoading] = useState(false);
@@ -398,6 +401,29 @@ export const EditorPage: React.FC = () => {
       setError((err as Error).message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleMarkForReview = async () => {
+    if (!project || !config || markingReview) return;
+    const targetClipId = config.clipId || projectClips[0]?._id;
+    if (!targetClipId) {
+      setError('No clip associated with this project yet. Generate clips first.');
+      return;
+    }
+    setMarkingReview(true);
+    setError('');
+    try {
+      await handleSave();
+      await apiFetch(`/clips/${targetClipId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'review' }),
+      });
+      setMarkedReview(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setMarkingReview(false);
     }
   };
 
@@ -958,6 +984,28 @@ export const EditorPage: React.FC = () => {
           >
             <Save className="w-3.5 h-3.5" />
             {saving ? 'Saving...' : 'Save'}
+          </button>
+
+          <button
+            onClick={() => (markedReview ? navigate('/review') : void handleMarkForReview())}
+            disabled={markingReview}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition ${
+              markedReview
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/35 text-amber-200'
+            }`}
+            title="Save settings and move clip to Review Queue"
+          >
+            {markingReview ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <BookmarkCheck className="w-3.5 h-3.5 text-amber-400" />
+            )}
+            {markingReview
+              ? 'Marking...'
+              : markedReview
+                ? 'In Review ✓ (View)'
+                : 'Mark for Review'}
           </button>
 
           <button
