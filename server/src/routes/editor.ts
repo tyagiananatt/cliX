@@ -91,7 +91,10 @@ router.put('/:projectId', async (req: AuthRequest, res, next) => {
     const patch = req.body as Partial<EditConfigDoc>;
 
     if (existing) {
-      const updated = await dbStore.editConfigs.updateById(existing._id, patch);
+      const updated = await dbStore.editConfigs.updateById(existing._id, {
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      });
       res.json({ editConfig: updated });
     } else {
       const created: EditConfigDoc = {

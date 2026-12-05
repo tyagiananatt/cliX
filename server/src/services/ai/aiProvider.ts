@@ -885,8 +885,12 @@ export async function generateClipMetadata(params: {
   platform: PlatformTarget;
 }): Promise<{ metadata: GeneratedMetadata; usedProvider: string }> {
   try {
-    const systemPrompt = `Generate platform-optimized short video metadata for ${params.platform}.
-Do NOT promise or guarantee virality. Focus on clarity, curiosity, and relevance.
+    const systemPrompt = `You are a YouTube Shorts & viral social media SEO strategist.
+Generate high-CTR, search-first metadata for ${params.platform}:
+1. "title": Punchy, curiosity-driven, searchable title under 90 characters (include #Shorts at the end if space allows).
+2. "description": Start with a 1-2 line search-optimized hook + clear summary packed with high-intent search keywords people actually type on YouTube Search, followed by a CTA and 8-12 trending + niche hashtags (always include #Shorts #Viral #Trending).
+3. "hashtags": Array of 8-12 relevant & trending hashtags (starting with #).
+4. "keywords": Array of 10-15 high-search-volume YouTube SEO tags (no #).
 Return JSON: { "title": string, "description": string, "hashtags": string[], "keywords": string[], "hook": string, "cta": string }`;
 
     const { rawJson: raw, usedProvider } = await callJsonLLMWithFallback(
@@ -896,14 +900,21 @@ Return JSON: { "title": string, "description": string, "hashtags": string[], "ke
     );
     const parsed = JSON.parse(raw) as Partial<GeneratedMetadata>;
     if (parsed.title) {
+      const hashtags = parsed.hashtags?.length
+        ? parsed.hashtags
+        : ['#Shorts', '#Viral', '#Trending', '#YouTubeShorts', '#PodcastClips'];
+      const rawDesc = parsed.description || params.transcriptExcerpt.slice(0, 200);
+      const hasTagsInDesc = hashtags.some((h) => rawDesc.includes(h));
+      const fullDesc = hasTagsInDesc ? rawDesc : `${rawDesc}\n\n${hashtags.join(' ')}`;
+
       return {
         metadata: {
           title: parsed.title,
-          description: parsed.description || '',
-          hashtags: parsed.hashtags || ['#shorts', '#creators', '#clipforge'],
-          keywords: parsed.keywords || ['short video', 'creator tips'],
+          description: fullDesc,
+          hashtags,
+          keywords: parsed.keywords || ['shorts', 'viral', 'trending', 'podcast clips'],
           hook: parsed.hook || 'Here is the key takeaway...',
-          cta: parsed.cta || 'Follow for more breakdowns like this.',
+          cta: parsed.cta || 'Subscribe for more!',
         },
         usedProvider,
       };

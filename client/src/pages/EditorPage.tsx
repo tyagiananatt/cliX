@@ -270,8 +270,12 @@ export const EditorPage: React.FC = () => {
   const togglePlay = () => {
     if (!videoRef.current) return;
     if (videoRef.current.paused) {
-      if (primaryVideoItem) {
-        const targetSourceTime = primaryVideoItem.trimStart + currentTime;
+      // If playback reached the end, restart from the beginning on Play
+      if (currentTime >= totalDuration - 0.15 || videoRef.current.ended) {
+        seekTimeline(0);
+      } else if (primaryVideoItem) {
+        const targetSourceTime =
+          primaryVideoItem.trimStart + Math.max(0, currentTime - primaryVideoItem.startTime);
         if (Math.abs(videoRef.current.currentTime - targetSourceTime) > 0.5) {
           videoRef.current.currentTime = targetSourceTime;
         }

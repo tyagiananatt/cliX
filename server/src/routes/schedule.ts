@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import fs from 'fs';
 import path from 'path';
 import { v4 as uuid } from 'uuid';
 import { env } from '../config/env.js';
 import { requireAuth, type AuthRequest } from '../middleware/auth.js';
 import { dbStore } from '../models/store.js';
+import { generateClipMetadata } from '../services/ai/aiProvider.js';
 import { exportEditedVideo } from '../services/video/ffmpegService.js';
 import {
   isYouTubeOAuthConfigured,
@@ -34,27 +36,43 @@ async function ensureClipMp4(
 ): Promise<{ videoUrl: string; localPath: string }> {
   let finalVideoUrl = fallbackVideoUrl;
   if (clipId) {
-    const clip = await dbStore.clips.findById(clipId);
-    const proj = await dbStore.projects.findById(projectId);
-    if (clip && !clip.exportedUrl && proj?.videoPath) {
+    const [clip, proj, editConfig] = await Promise.all([
+      dbStore.clips.findById(clipId),
+      dbStore.projects.findById(projectId),
+      dbStore.editConfigs.findOne({ projectId }),
+    ]);
+
+    const existingPath = clip?.exportedUrl ? resolveLocalMediaPath(clip.exportedUrl) : '';
+    const hasValidExport = Boolean(clip?.exportedUrl && existingPath && fs.existsSync(existingPath));
+    const settingsUpdatedAfterExport = Boolean(
+      editConfig?.updatedAt &&
+        clip?.updatedAt &&
+        editConfig.updatedAt > clip.updatedAt
+    );
+
+    if (clip && proj?.videoPath && (!hasValidExport || settingsUpdatedAfterExport)) {
       const outName = `reel-${clip._id}-${Date.now()}.mp4`;
       const outPath = path.join(env.exportsDir, outName);
+      const clipCaptions = proj.transcript.filter(
+        (s) => s.end > clip.startTime && s.start < clip.endTime
+      );
       await exportEditedVideo({
         inputVideoPath: proj.videoPath,
         outPath,
         startTime: clip.startTime,
         endTime: clip.endTime,
-        aspectRatio: '9:16',
-        cropMode: 'blur_bg',
-        cropOffsetX: 0.5,
-        quality: '720p',
-        playbackSpeed: 1,
-        masterVolume: 1,
-        bgMusicVolume: 0,
-        captions: proj.transcript.filter(
-          (s) => s.end > clip.startTime && s.start < clip.endTime
-        ),
-        captionStyle: {
+        aspectRatio: editConfig?.aspectRatio || '9:16',
+        cropMode: editConfig?.cropMode || 'blur_bg',
+        cropOffsetX: editConfig?.cropOffsetX ?? 0.5,
+        cropOffsetY: editConfig?.cropOffsetY ?? 0.5,
+        cropZoom: editConfig?.cropZoom ?? 1,
+        fitBehavior: editConfig?.fitBehavior || 'contain',
+        quality: editConfig?.quality || '1080p',
+        playbackSpeed: editConfig?.playbackSpeed ?? 1,
+        masterVolume: editConfig?.masterVolume ?? 1,
+        bgMusicVolume: editConfig?.bgMusicVolume ?? 0,
+        captions: clipCaptions.length > 0 ? clipCaptions : editConfig?.captions || [],
+        captionStyle: editConfig?.captionStyle || {
           template: 'hormozi',
           fontFamily: 'Inter',
           fontSize: 28,
@@ -65,11 +83,16 @@ async function ensureClipMp4(
           animation: 'word-pop',
           enabled: true,
         },
+        videoEffects: editConfig?.videoEffects,
+        motion: editConfig?.motion,
+        audioEffects: editConfig?.audioEffects,
+        splitConfig: editConfig?.splitConfig,
+        ambientConfig: editConfig?.ambientConfig,
       });
       finalVideoUrl = `/exports/${outName}`;
       await dbStore.clips.updateById(clip._id, {
-        status: 'exported',
         exportedUrl: finalVideoUrl,
+        ...(clip.status === 'suggested' ? { status: 'exported' } : {}),
       });
     } else if (clip?.exportedUrl) {
       finalVideoUrl = clip.exportedUrl;
@@ -285,15 +308,44 @@ router.post('/publish-youtube-short', async (req: AuthRequest, res, next) => {
       clipId,
       videoUrl
     );
+
+    const [clip, proj] = await Promise.all([
+      clipId ? dbStore.clips.findById(clipId) : Promise.resolve(null),
+      dbStore.projects.findById(projectId),
+    ]);
+    const excerpt =
+      clip?.transcriptExcerpt ||
+      (proj?.transcript || [])
+        .filter((s) => (clip ? s.end > clip.startTime && s.start < clip.endTime : true))
+        .map((s) => s.text)
+        .join(' ') ||
+      description ||
+      title ||
+      '';
+
+    const { metadata: seoMeta } = await generateClipMetadata({
+      provider: proj?.aiProvider || 'gemini',
+      title: title || clip?.title || proj?.title || 'ClipForge Short',
+      transcriptExcerpt: excerpt,
+      platform: 'youtube_shorts',
+    });
+
+    const finalTitle = seoMeta.title || title || 'ClipForge Short';
+    const finalDescription = seoMeta.description || description || 'Created with ClipForge AI #Shorts';
+    const finalTags = seoMeta.keywords?.length
+      ? seoMeta.keywords
+      : seoMeta.hashtags?.map((h) => h.replace(/^#/, '')) || ['Shorts', 'Viral', 'Trending'];
+    const finalHashtags = seoMeta.hashtags?.length ? seoMeta.hashtags : hashtags || ['#Shorts', '#Viral'];
+
     const now = new Date().toISOString();
 
     try {
       const uploaded = await uploadVideoToYouTube({
         refreshToken,
         filePath: localPath,
-        title: title || 'ClipForge Short',
-        description: description || 'Created with ClipForge AI #Shorts',
-        tags: hashtags || ['Shorts', 'ClipForge'],
+        title: finalTitle,
+        description: finalDescription,
+        tags: finalTags,
         privacyStatus: privacyStatus || 'public',
       });
 
@@ -302,9 +354,9 @@ router.post('/publish-youtube-short', async (req: AuthRequest, res, next) => {
         userId: req.userId!,
         projectId,
         clipId,
-        title: title || 'YouTube Short',
-        description: `${description || ''}\n${uploaded.youtubeUrl}`.trim(),
-        hashtags: hashtags || ['#Shorts'],
+        title: finalTitle,
+        description: `${finalDescription}\n${uploaded.youtubeUrl}`.trim(),
+        hashtags: finalHashtags,
         platform: 'youtube_shorts',
         scheduledFor: now,
         status: 'published',
