@@ -32,7 +32,8 @@ function resolveLocalMediaPath(mediaUrl: string): string {
 async function ensureClipMp4(
   projectId: string,
   clipId: string | undefined,
-  fallbackVideoUrl: string
+  fallbackVideoUrl: string,
+  forceRender = false
 ): Promise<{ videoUrl: string; localPath: string }> {
   let finalVideoUrl = fallbackVideoUrl;
   if (clipId) {
@@ -50,7 +51,7 @@ async function ensureClipMp4(
         editConfig.updatedAt > clip.updatedAt
     );
 
-    if (clip && proj?.videoPath && (!hasValidExport || settingsUpdatedAfterExport)) {
+    if (clip && proj?.videoPath && (forceRender || !hasValidExport || settingsUpdatedAfterExport)) {
       const outName = `reel-${clip._id}-${Date.now()}.mp4`;
       const outPath = path.join(env.exportsDir, outName);
       const clipCaptions = proj.transcript.filter(
@@ -306,7 +307,8 @@ router.post('/publish-youtube-short', async (req: AuthRequest, res, next) => {
     const { videoUrl: finalVideoUrl, localPath } = await ensureClipMp4(
       projectId,
       clipId,
-      videoUrl
+      videoUrl,
+      true
     );
 
     const [clip, proj] = await Promise.all([

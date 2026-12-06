@@ -251,6 +251,139 @@ export function buildSrtFile(
   return true;
 }
 
+function toAssTime(sec: number): string {
+  const s = Math.max(0, sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const secs = Math.floor(s % 60);
+  const cs = Math.floor((s % 1) * 100);
+  return `${h}:${String(m).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function hexToAssColor(hex: string | undefined, alpha = '00'): string {
+  const clean = (hex || '#FFFFFF').replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `&H${alpha}FFFFFF`;
+  const r = clean.slice(0, 2);
+  const g = clean.slice(2, 4);
+  const b = clean.slice(4, 6);
+  return `&H${alpha}${b}${g}${r}`.toUpperCase();
+}
+
+function escapeAssText(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}');
+}
+
+export function buildAssFile(params: {
+  segments: TranscriptSegment[];
+  clipStart: number;
+  clipEnd: number;
+  outPath: string;
+  width: number;
+  height: number;
+  speed: number;
+  style: CaptionStyleConfig;
+}): boolean {
+  const relevant = params.segments.filter(
+    (seg) => seg.end > params.clipStart && seg.start < params.clipEnd
+  );
+  if (relevant.length === 0) return false;
+
+  const st = params.style;
+  const baseColor = hexToAssColor(st.color || '#FFFFFF', '00');
+  const highlightColor = hexToAssColor(st.highlightColor || '#FACC15', '00');
+  const hasBg = Boolean(st.bgColor && st.bgColor !== 'transparent');
+  const fontSize = Math.max(22, Math.round((st.fontSize || 28) * (params.height / 820)));
+  const yPct =
+    st.yOffset ?? (st.position === 'top' ? 18 : st.position === 'center' ? 50 : 75);
+  const align = st.align || 'center';
+  const assAlign = align === 'left' ? 4 : align === 'right' ? 6 : 5;
+  const xPos =
+    align === 'left'
+      ? Math.round(params.width * 0.08)
+      : align === 'right'
+        ? Math.round(params.width * 0.92)
+        : Math.round(params.width * 0.5);
+  const yPos = Math.round((yPct / 100) * params.height);
+
+  const borderStyle = hasBg ? 3 : 1;
+  const outlineWidth = hasBg ? 12 : st.textStroke === false ? 0 : 4;
+  const shadowWidth = hasBg ? 0 : 2;
+  const outlineColour = hasBg ? '&H66000000' : '&H00000000';
+  const backColour = hasBg ? '&H66000000' : '&H00000000';
+
+  const header = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${params.width}`,
+    `PlayResY: ${params.height}`,
+    'WrapStyle: 0',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Default,Arial,${fontSize},${baseColor},${highlightColor},${outlineColour},${backColour},-1,0,0,0,100,100,0,0,${borderStyle},${outlineWidth},${shadowWidth},${assAlign},40,40,40,1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+
+  const events: string[] = [];
+  const chunkLimit = st.wordsPerChunk ?? 4;
+  const spd = Math.max(0.5, params.speed || 1);
+
+  for (const seg of relevant) {
+    const rawWords =
+      seg.words && seg.words.length > 0
+        ? seg.words
+        : seg.text
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((w, idx, arr) => {
+              const step = Math.max(0.15, (seg.end - seg.start) / Math.max(1, arr.length));
+              return {
+                word: w,
+                start: seg.start + idx * step,
+                end: seg.start + (idx + 1) * step,
+              };
+            });
+
+    const clippedWords = rawWords.filter(
+      (w) => w.end > params.clipStart && w.start < params.clipEnd
+    );
+    if (clippedWords.length === 0) continue;
+
+    const stepSize = chunkLimit > 0 ? chunkLimit : clippedWords.length;
+    for (let i = 0; i < clippedWords.length; i += stepSize) {
+      const chunk = clippedWords.slice(i, i + stepSize);
+      for (let activeIdx = 0; activeIdx < chunk.length; activeIdx++) {
+        const activeWord = chunk[activeIdx];
+        const wStart = Math.max(0, activeWord.start - params.clipStart) / spd;
+        const wEnd =
+          Math.max(wStart + 0.08, Math.min(params.clipEnd - params.clipStart, activeWord.end - params.clipStart) / spd);
+
+        const rendered = chunk
+          .map((w, idx) => {
+            const safe = escapeAssText(w.word);
+            if (idx === activeIdx) {
+              return `{\\c${highlightColor}\\fscx108\\fscy108}${safe}{\\fscx100\\fscy100\\c${baseColor}}`;
+            }
+            return `{\\c${baseColor}}${safe}`;
+          })
+          .join(' ');
+
+        events.push(
+          `Dialogue: 0,${toAssTime(wStart)},${toAssTime(wEnd)},Default,,0,0,0,,{\\pos(${xPos},${yPos})}${rendered}`
+        );
+      }
+    }
+  }
+
+  if (events.length === 0) return false;
+  fs.writeFileSync(params.outPath, [...header, ...events].join('\n'), 'utf-8');
+  return true;
+}
+
 export interface ExportVideoParams {
   inputVideoPath: string;
   outPath: string;
@@ -294,13 +427,22 @@ export async function exportEditedVideo(params: ExportVideoParams): Promise<stri
           ? { w: 1920, h: 1080 }
           : { w: 1280, h: 720 };
 
-  const srtPath = path.join(env.exportsDir, `${uuid()}.srt`);
-  const hasSubs =
-    params.captionStyle?.enabled &&
-    buildSrtFile(params.captions, params.startTime, params.endTime, srtPath);
-
   const speed = Math.min(2, Math.max(0.5, params.playbackSpeed || 1));
   const ptsFactor = (1 / speed).toFixed(4);
+
+  const assPath = path.join(env.exportsDir, `${uuid()}.ass`);
+  const hasSubs =
+    params.captionStyle?.enabled &&
+    buildAssFile({
+      segments: params.captions,
+      clipStart: params.startTime,
+      clipEnd: params.endTime,
+      outPath: assPath,
+      width: dims.w,
+      height: dims.h,
+      speed,
+      style: params.captionStyle,
+    });
 
   // Build video filter graph
   const amb = params.ambientConfig;
@@ -368,19 +510,9 @@ export async function exportEditedVideo(params: ExportVideoParams): Promise<stri
   }
 
   if (hasSubs) {
-    // Escape Windows path for FFmpeg subtitles filter
-    const escapedSrt = srtPath.replace(/\\/g, '/').replace(/:/g, '\\:');
-    const alignment =
-      params.captionStyle.position === 'top'
-        ? 6
-        : params.captionStyle.position === 'center'
-          ? 10
-          : 2;
-    const hasBg = Boolean(
-      params.captionStyle.bgColor && params.captionStyle.bgColor !== 'transparent'
-    );
-    const borderStyle = hasBg ? 'BorderStyle=4,BackColour=&H99000000' : 'BorderStyle=1,Outline=2';
-    vf += `,subtitles='${escapedSrt}':force_style='FontSize=${Math.max(6, Math.round((params.captionStyle.fontSize || 24) * 0.7))},Alignment=${alignment},Bold=1,${borderStyle}'`;
+    // Escape Windows path for FFmpeg ass filter
+    const escapedAss = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');
+    vf += `,ass='${escapedAss}'`;
   }
 
   // Apply Color Grading & Video Graph Filters
@@ -491,8 +623,8 @@ export async function exportEditedVideo(params: ExportVideoParams): Promise<stri
   try {
     await runProcess(FFMPEG_BIN, args);
   } finally {
-    if (fs.existsSync(srtPath)) {
-      fs.unlinkSync(srtPath);
+    if (fs.existsSync(assPath)) {
+      fs.unlinkSync(assPath);
     }
   }
 
