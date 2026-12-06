@@ -2845,9 +2845,7 @@ export const EditorPage: React.FC = () => {
                               ? config.captionStyle.highlightColor
                               : config.captionStyle.color,
                           }}
-                          className={`inline-block mx-0.5 transition-transform ${
-                            isActive ? 'scale-110' : ''
-                          }`}
+                          className="inline-block mx-0.5"
                         >
                           {w.word}
                           {emoji ? ` ${emoji}` : ''}

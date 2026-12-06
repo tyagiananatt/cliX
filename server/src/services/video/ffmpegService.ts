@@ -366,7 +366,7 @@ export function buildAssFile(params: {
           .map((w, idx) => {
             const safe = escapeAssText(w.word);
             if (idx === activeIdx) {
-              return `{\\c${highlightColor}\\fscx108\\fscy108}${safe}{\\fscx100\\fscy100\\c${baseColor}}`;
+              return `{\\c${highlightColor}}${safe}{\\c${baseColor}}`;
             }
             return `{\\c${baseColor}}${safe}`;
           })
