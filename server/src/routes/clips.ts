@@ -24,7 +24,10 @@ router.get('/review', async (req: AuthRequest, res, next) => {
           transcript: project?.transcript || [],
         };
       })
-      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+      );
     res.json({ clips: items });
   } catch (err) {
     next(err);
